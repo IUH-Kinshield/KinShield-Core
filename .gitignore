@@ -16,3 +16,6 @@ npm-debug.log*
 # Tests & IDE
 /coverage
 .DS_Store
+
+.vscode/
+*.code-workspace
