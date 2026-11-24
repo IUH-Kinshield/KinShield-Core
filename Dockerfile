@@ -1,15 +1,21 @@
+# Giai đoạn build: cài dependencies và biên dịch API thành artifact trong dist.
 FROM node:22-alpine AS builder
 WORKDIR /app
+# Tách manifest để Docker có thể cache bước cài dependencies khi source đổi.
 COPY package*.json ./
 RUN npm ci
 COPY . .
 RUN npm run build
 
+# Giai đoạn runtime: chỉ cài dependencies production và chạy artifact đã build.
 FROM node:22-alpine
 WORKDIR /app
 ENV NODE_ENV=production
 COPY package*.json ./
 RUN npm ci --omit=dev
+# Chỉ đưa JavaScript đã biên dịch sang image chạy production.
 COPY --from=builder /app/dist ./dist
+# Cổng mặc định đồng bộ với PORT của API; runtime vẫn có thể cấp PORT khác.
 EXPOSE 4000
-CMD ["node", "dist/main.js"]
+# Khởi chạy entrypoint HTTP của API.
+CMD ["node", "dist/bootstrap/api/main.js"]
