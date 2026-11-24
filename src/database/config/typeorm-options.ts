@@ -1,0 +1,46 @@
+import type { DataSourceOptions } from 'typeorm';
+import { AuthEmailTokenEntity } from '@/database/entities/auth/auth-email-token.entity.js';
+import { AuthRefreshTokenEntity } from '@/database/entities/auth/auth-refresh-token.entity.js';
+import { AuthRevokedTokenFamilyEntity } from '@/database/entities/auth/auth-revoked-token-family.entity.js';
+import { AuthSessionEntity } from '@/database/entities/auth/auth-session.entity.js';
+import { AuthUserEntity } from '@/database/entities/auth/auth-user.entity.js';
+import { CreateAuthenticationTables1795478400000 } from '@/database/migrations/1795478400000-CreateAuthenticationTables.js';
+import { UseOpaqueAuthenticationIdentifiers1795478500000 } from '@/database/migrations/1795478500000-UseOpaqueAuthenticationIdentifiers.js';
+
+// Giữ mức xác minh TLS hiện tại của pg nhưng tránh các alias sẽ đổi nghĩa ở phiên bản major tới.
+function normalizePostgresSslMode(
+    databaseUrl: string | undefined,
+): string | undefined {
+    if (!databaseUrl) {
+        return databaseUrl;
+    }
+
+    // Chỉ thay sslmode cũ trong query; giữ nguyên credentials và các tham số kết nối còn lại.
+    return databaseUrl.replace(
+        /([?&]sslmode=)(?:prefer|require|verify-ca)(?=[&#]|$)/i,
+        '$1verify-full',
+    );
+}
+
+// Dùng chung cấu hình NestJS; local có thể đồng bộ schema, production dùng migration.
+export const postgresDataSourceOptions: Extract<
+    DataSourceOptions,
+    { type: 'postgres' }
+> = {
+    type: 'postgres',
+    url: normalizePostgresSslMode(process.env.DATABASE_URL),
+    // Đăng ký tường minh để TypeORM CLI, build production và Vitest cùng nạp đúng module ESM đã biên dịch.
+    entities: [
+        AuthEmailTokenEntity,
+        AuthRefreshTokenEntity,
+        AuthRevokedTokenFamilyEntity,
+        AuthSessionEntity,
+        AuthUserEntity,
+    ],
+    migrations: [
+        CreateAuthenticationTables1795478400000,
+        UseOpaqueAuthenticationIdentifiers1795478500000,
+    ],
+    synchronize: process.env.TYPEORM_SYNCHRONIZE === 'true',
+    migrationsRun: false,
+};
