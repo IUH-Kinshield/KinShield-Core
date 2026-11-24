@@ -27,8 +27,12 @@
     "@nestjs/platform-express": "^12.0.1",
     "@nestjs/platform-socket.io": "^12.6.0",
     "@nestjs/websockets": "^12.6.0",
+    "@types/multer": "^2.3.0",
+    "fastest-levenshtein": "^1.0.16",
+    "jsqr": "^1.4.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
+    "sharp": "^0.35.5",
     "socket.io": "^4.8.4"
   },
   "devDependencies": {

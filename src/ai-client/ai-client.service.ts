@@ -1,5 +1,20 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { CallAnalysisResult, RiskLevel } from '../family/family.types.js';
+import type {
+  AgentFinding,
+  Tier1SignalResult,
+} from '../xray/xray.types.js';
+
+export interface AiXRayPayload {
+  risk_score: number;
+  level: RiskLevel;
+  scam_category: string;
+  verdict: string;
+  elderly_voice_script: string;
+  recommended_actions: string[];
+  findings: AgentFinding[];
+  engine: string;
+}
 
 @Injectable()
 export class AiClientService {
@@ -52,6 +67,38 @@ export class AiClientService {
     return this.localTier1Fallback(transcriptChunk, history);
   }
 
+  async analyzeXRay(params: {
+    text?: string;
+    url?: string;
+    imageBase64?: string;
+    imageMime?: string;
+    tier1Signals: Tier1SignalResult;
+  }): Promise<AiXRayPayload> {
+    try {
+      const res = await fetch(`${this.aiBaseUrl}/ai/xray`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: params.text,
+          url: params.url,
+          image_base64: params.imageBase64,
+          image_mime: params.imageMime,
+          tier1_signals: params.tier1Signals,
+        }),
+        signal: AbortSignal.timeout(12000),
+      });
+      if (res.ok) {
+        return (await res.json()) as AiXRayPayload;
+      }
+      this.logger.warn(`AI X-Ray returned HTTP ${res.status}, using local fallback`);
+    } catch (err) {
+      this.logger.warn(
+        `AI X-Ray unreachable (${err instanceof Error ? err.message : 'unknown'}), using local Tier-1 fallback`,
+      );
+    }
+    return this.localXRayFallback(params.text, params.url, params.tier1Signals);
+  }
+
   async synthesizeTts(text: string, voice?: string): Promise<Buffer | null> {
     try {
       const res = await fetch(`${this.aiBaseUrl}/ai/tts`, {
@@ -74,6 +121,83 @@ export class AiClientService {
       .normalize('NFKD')
       .replace(/[\u0300-\u036f]/g, '')
       .replace(/đ/g, 'd');
+  }
+
+  private localXRayFallback(
+    text: string | undefined,
+    url: string | undefined,
+    tier1: Tier1SignalResult,
+  ): AiXRayPayload {
+    const norm = this.stripAccents(`${text ?? ''} ${url ?? ''}`);
+    const hasOtp = /(otp|mat khau|6 so|ma pin)/.test(norm);
+    const hasBill = /(bien lai|bill|chua noi tien|giao hang gap|photoshop)/.test(norm);
+    const hasCoercion = /(khong duoc ke|15 phut|khoa tai khoan|truoc 21h|khan cap)/.test(norm);
+
+    const psychScore = hasOtp || hasCoercion ? 90 : hasBill ? 88 : 15;
+    const riskScore = Math.min(99, Math.max(tier1.riskScore, psychScore));
+    const level: RiskLevel =
+      riskScore >= 90
+        ? 'LOCKDOWN'
+        : riskScore >= 75
+          ? 'BLOCK'
+          : riskScore >= 50
+            ? 'WARN'
+            : 'SAFE';
+
+    const category = tier1.signals.hasApk
+      ? 'Giả mạo Dịch vụ công / Tải file .APK'
+      : tier1.signals.typosquattingTarget
+        ? `Giả mạo thương hiệu ${tier1.signals.typosquattingTarget.toUpperCase()}`
+        : hasBill
+          ? 'Nghi vấn Bill chuyển khoản giả'
+          : hasOtp
+            ? 'Chiếm đoạt mã OTP / Mật khẩu'
+            : 'Nội dung an toàn';
+
+    return {
+      risk_score: riskScore,
+      level,
+      scam_category: category,
+      verdict:
+        riskScore >= 75
+          ? `Phát hiện nguy cơ lừa đảo cao: ${category}`
+          : riskScore >= 50
+            ? `Cần kiểm tra kỹ: ${category}`
+            : 'Chưa phát hiện dấu hiệu lừa đảo rõ rệt',
+      elderly_voice_script:
+        riskScore >= 75
+          ? `Cô chú dừng lại ngay! Đây có dấu hiệu rõ rệt của ${category.toLowerCase()}. Tuyệt đối không bấm link lạ, không chuyển tiền và không đọc mã OTP!`
+          : 'Nội dung chưa thấy dấu hiệu lừa đảo rõ ràng, nhưng cô chú vẫn nên kiểm tra kỹ tên người nhận trước khi chuyển tiền.',
+      recommended_actions:
+        riskScore >= 75
+          ? [
+              'Không bấm link, không tải tệp .apk và không chuyển tiền.',
+              'Không đọc 6 số OTP hay mật khẩu cho bất kỳ ai.',
+              'Bấm “Báo động sang Máy Con” để người thân kiểm tra giúp.',
+            ]
+          : ['Luôn đối chiếu kỹ tên chủ tài khoản nhận tiền trước khi xác nhận.'],
+      findings: [
+        {
+          agent: 'Agent 1 • Tầng 1 URL & VietQR Forensics',
+          status: tier1.riskScore >= 75 ? 'NGUY HIỂM' : tier1.riskScore >= 50 ? 'CẢNH BÁO' : 'AN TOÀN',
+          score: tier1.riskScore,
+          detail:
+            tier1.flags.length > 0
+              ? tier1.flags.join(' • ')
+              : 'Không phát hiện tên miền giả mạo hay link độc hại.',
+        },
+        {
+          agent: 'Agent 2 • Tâm lý & Kịch bản Lừa đảo VN',
+          status: psychScore >= 75 ? 'NGUY HIỂM' : 'AN TOÀN',
+          score: psychScore,
+          detail:
+            psychScore >= 75
+              ? 'Phát hiện ngôn ngữ thúc ép gấp gáp, đòi OTP hoặc dấu hiệu biên lai giả.'
+              : 'Không thấy dấu hiệu thúc ép hay cô lập nạn nhân.',
+        },
+      ],
+      engine: 'nest-tier1-fallback',
+    };
   }
 
   private localTier1Fallback(
@@ -112,11 +236,11 @@ export class AiClientService {
     const financial = hasFinancial ? 98 : 5;
     const greed = hasGreed ? 80 : 0;
 
-    if (hasAuthority) tactics.push('Mạo danh công an, ngân hàng hoặc nhân viên dịch vụ');
-    if (hasUrgency) tactics.push('Hối thúc, bắt làm ngay không cho suy nghĩ');
-    if (hasFear) tactics.push('Dọa bị bắt, bị trừ tiền hoặc báo người thân gặp nạn');
-    if (hasIsolation) tactics.push('Dặn giữ bí mật, không cho kể với con cái');
-    if (hasFinancial) tactics.push('Đòi chuyển tiền, đọc mã OTP hoặc cài ứng dụng lạ');
+    if (hasAuthority) tactics.push('Giả danh cơ quan chức năng / đơn vị dịch vụ');
+    if (hasUrgency) tactics.push('Ép thời gian khẩn cấp');
+    if (hasFear) tactics.push('Đe dọa pháp lý / tai nạn / mất tiền tự động');
+    if (hasIsolation) tactics.push('Cô lập nạn nhân khỏi gia đình');
+    if (hasFinancial) tactics.push('Yêu cầu chuyển tiền / đọc OTP / cài APK');
 
     let risk = Math.min(
       99,
@@ -147,10 +271,10 @@ export class AiClientService {
 
     const labels = [
       'Hội thoại bình thường',
-      'Bước 1: Mạo danh để tạo lòng tin',
-      'Bước 2: Dọa nạt và hối thúc',
-      'Bước 3: Dặn giữ bí mật, không cho kể với ai',
-      'Bước 4: Đòi tiền hoặc mã OTP',
+      'Bước 1: Giả danh & Tạo lòng tin',
+      'Bước 2: Gây hoảng loạn & Ép thời gian',
+      'Bước 3: Cô lập nạn nhân khỏi người thân',
+      'Bước 4: Chiếm đoạt tiền / OTP / Cài APK',
     ];
 
     const level: RiskLevel =
@@ -165,11 +289,11 @@ export class AiClientService {
       detected_tactics: tactics,
       counter_question:
         risk >= 55
-          ? 'Nói lại: “Anh cho tôi xin tên và số điện thoại cơ quan. Tôi hỏi con tôi trước rồi sẽ gọi lại.”'
+          ? 'Hỏi ngược ngay: "Cho tôi xin thông tin xác minh chính thức và tôi cần gọi kiểm tra lại với người thân trước!"'
           : null,
       voice_warning_script:
         risk >= 75
-          ? 'Cô chú dừng lại một chút nhé. Cuộc gọi này rất giống lừa đảo, cô chú đừng chuyển tiền và đừng đọc mã OTP cho ai cả.'
+          ? 'Cô chú dừng lại ngay! Cuộc gọi này có dấu hiệu thao túng lừa đảo rất cao. Tuyệt đối không chuyển tiền và không đọc mã OTP!'
           : null,
       engine: 'nest-tier1-fallback',
     };

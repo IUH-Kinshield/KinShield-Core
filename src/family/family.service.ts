@@ -186,6 +186,37 @@ export class FamilyService {
     return room;
   }
 
+  escalateFromXRay(params: {
+    roomId: string;
+    scamCategory: string;
+    riskScore: number;
+    verdict: string;
+    voiceWarningScript?: string;
+    targetAccount?: string;
+    amountVnd?: number;
+  }): FamilyRoomState {
+    const room = this.getOrCreateRoom(params.roomId);
+    room.status = 'LOCKDOWN';
+    room.riskScore = Math.max(room.riskScore, Math.min(99, params.riskScore));
+    room.level = room.riskScore >= 90 ? 'LOCKDOWN' : 'BLOCK';
+    room.killChainStage = 4;
+    room.killChainLabel = `Cảnh báo từ Máy Soi X-Ray: ${params.scamCategory}`;
+    room.detectedTactics = Array.from(
+      new Set([...room.detectedTactics, params.verdict]),
+    );
+    room.voiceWarningScript =
+      params.voiceWarningScript ??
+      'Cô chú dừng lại ngay! Máy soi X-Ray phát hiện đường link hoặc mã QR lừa đảo. Giao dịch đã tạm khóa chờ con xác nhận!';
+    room.pendingTransfer = this.buildPendingTransfer({
+      amountVnd: params.amountVnd ?? 10_000_000,
+      targetAccount: params.targetAccount ?? 'Link / Mã QR nghi vấn từ X-Ray',
+      recipientName: params.scamCategory,
+      reason: params.verdict,
+    });
+    room.updatedAt = new Date().toISOString();
+    return room;
+  }
+
   private describeTransfer(room: FamilyRoomState): string {
     return room.pendingTransfer
       ? `khoản chuyển ${room.pendingTransfer.amountVnd.toLocaleString('vi-VN')}₫`

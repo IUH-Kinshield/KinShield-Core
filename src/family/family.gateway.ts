@@ -152,4 +152,16 @@ export class FamilyGateway implements OnGatewayDisconnect {
     this.server.to(state.roomId).emit('room_state', state);
     return state;
   }
+
+  broadcastEmergency(state: import('./family.types.js').FamilyRoomState) {
+    this.server?.to(state.roomId).emit('room_state', state);
+    this.server?.to(state.roomId).emit('guardian_emergency', {
+      roomId: state.roomId,
+      riskScore: state.riskScore,
+      level: state.level,
+      pendingTransfer: state.pendingTransfer,
+      detectedTactics: state.detectedTactics,
+      voiceWarningScript: state.voiceWarningScript,
+    });
+  }
 }
