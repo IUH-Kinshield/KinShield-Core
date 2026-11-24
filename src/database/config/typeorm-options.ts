@@ -1,5 +1,11 @@
-import { join } from 'node:path';
 import type { DataSourceOptions } from 'typeorm';
+import { AuthEmailTokenEntity } from '@/database/entities/auth/auth-email-token.entity.js';
+import { AuthRefreshTokenEntity } from '@/database/entities/auth/auth-refresh-token.entity.js';
+import { AuthRevokedTokenFamilyEntity } from '@/database/entities/auth/auth-revoked-token-family.entity.js';
+import { AuthSessionEntity } from '@/database/entities/auth/auth-session.entity.js';
+import { AuthUserEntity } from '@/database/entities/auth/auth-user.entity.js';
+import { CreateAuthenticationTables1795478400000 } from '@/database/migrations/1795478400000-CreateAuthenticationTables.js';
+import { UseOpaqueAuthenticationIdentifiers1795478500000 } from '@/database/migrations/1795478500000-UseOpaqueAuthenticationIdentifiers.js';
 
 // Giữ mức xác minh TLS hiện tại của pg nhưng tránh các alias sẽ đổi nghĩa ở phiên bản major tới.
 function normalizePostgresSslMode(
@@ -16,16 +22,25 @@ function normalizePostgresSslMode(
     );
 }
 
-// Dùng chung cấu hình cho NestJS và TypeORM CLI; schema chỉ thay đổi qua migration.
+// Dùng chung cấu hình NestJS; local có thể đồng bộ schema, production dùng migration.
 export const postgresDataSourceOptions: Extract<
     DataSourceOptions,
     { type: 'postgres' }
 > = {
     type: 'postgres',
     url: normalizePostgresSslMode(process.env.DATABASE_URL),
-    // Nạp entity và migration từ thư mục sau build để file mới không cần đăng ký import thủ công.
-    entities: [join(import.meta.dirname, '../entities/**/*{.js,.ts}')],
-    migrations: [join(import.meta.dirname, '../migrations/**/*{.js,.ts}')],
-    synchronize: false,
+    // Đăng ký tường minh để TypeORM CLI, build production và Vitest cùng nạp đúng module ESM đã biên dịch.
+    entities: [
+        AuthEmailTokenEntity,
+        AuthRefreshTokenEntity,
+        AuthRevokedTokenFamilyEntity,
+        AuthSessionEntity,
+        AuthUserEntity,
+    ],
+    migrations: [
+        CreateAuthenticationTables1795478400000,
+        UseOpaqueAuthenticationIdentifiers1795478500000,
+    ],
+    synchronize: process.env.TYPEORM_SYNCHRONIZE === 'true',
     migrationsRun: false,
 };
