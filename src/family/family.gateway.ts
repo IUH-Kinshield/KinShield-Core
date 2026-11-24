@@ -1,3 +1,4 @@
+import type { OnModuleDestroy } from '@nestjs/common';
 import {
   ConnectedSocket,
   MessageBody,
@@ -8,7 +9,11 @@ import {
 } from '@nestjs/websockets';
 import type { Server, Socket } from 'socket.io';
 import { FamilyService } from './family.service.js';
-import type { FamilyRole } from './family.types.js';
+import type { FamilyRole, FamilyRoomState } from './family.types.js';
+
+/** Kênh riêng theo vai trò trong một phòng: máy mẹ nhận đủ, máy con nhận bản đã bỏ lời thoại. */
+export const parentChannel = (roomId: string) => `${roomId}#parent`;
+export const guardianChannel = (roomId: string) => `${roomId}#guardian`;
 
 @WebSocketGateway({
   namespace: '/family',
@@ -17,16 +22,23 @@ import type { FamilyRole } from './family.types.js';
     credentials: true,
   },
 })
-export class FamilyGateway implements OnGatewayDisconnect {
+export class FamilyGateway implements OnGatewayDisconnect, OnModuleDestroy {
   @WebSocketServer()
   server!: Server;
 
+  private readonly coolOffTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
   constructor(private readonly familyService: FamilyService) {}
+
+  onModuleDestroy() {
+    for (const timer of this.coolOffTimers.values()) clearTimeout(timer);
+    this.coolOffTimers.clear();
+  }
 
   handleDisconnect(client: Socket) {
     const affected = this.familyService.unregisterSocket(client.id);
     for (const room of affected) {
-      this.server.to(room.roomId).emit('room_state', room);
+      this.emitRoomState(room);
     }
   }
 
@@ -37,15 +49,20 @@ export class FamilyGateway implements OnGatewayDisconnect {
     payload: { roomId: string; role: FamilyRole; memberName?: string },
   ) {
     const roomId = (payload.roomId || 'FAM-2026').trim().toUpperCase();
-    await client.join(roomId);
+    // Vai trò lạ hoặc thiếu thì coi như máy con: chỉ nhận bản không có lời thoại.
+    const role: FamilyRole = payload.role === 'parent' ? 'parent' : 'guardian';
+    await client.join([
+      roomId,
+      role === 'parent' ? parentChannel(roomId) : guardianChannel(roomId),
+    ]);
     const state = this.familyService.registerMember(
       roomId,
       client.id,
-      payload.role,
+      role,
       payload.memberName,
     );
-    this.server.to(roomId).emit('room_state', state);
-    return state;
+    this.emitRoomState(state);
+    return role === 'parent' ? state : this.familyService.toGuardianView(state);
   }
 
   @SubscribeMessage('send_call_chunk')
@@ -62,17 +79,9 @@ export class FamilyGateway implements OnGatewayDisconnect {
   ) {
     const { state, emergencyTriggered } =
       await this.familyService.processCallChunk(payload);
-    this.server.to(state.roomId).emit('room_state', state);
-
+    this.emitRoomState(state);
     if (emergencyTriggered) {
-      this.server.to(state.roomId).emit('guardian_emergency', {
-        roomId: state.roomId,
-        riskScore: state.riskScore,
-        level: state.level,
-        pendingTransfer: state.pendingTransfer,
-        detectedTactics: state.detectedTactics,
-        voiceWarningScript: state.voiceWarningScript,
-      });
+      this.emitEmergency(state);
     }
     return state;
   }
@@ -89,16 +98,9 @@ export class FamilyGateway implements OnGatewayDisconnect {
     },
   ) {
     const { state, requiresCoSign } = this.familyService.evaluateTransfer(payload);
-    this.server.to(state.roomId).emit('room_state', state);
+    this.emitRoomState(state);
     if (requiresCoSign) {
-      this.server.to(state.roomId).emit('guardian_emergency', {
-        roomId: state.roomId,
-        riskScore: state.riskScore,
-        level: state.level,
-        pendingTransfer: state.pendingTransfer,
-        detectedTactics: state.detectedTactics,
-        voiceWarningScript: state.voiceWarningScript,
-      });
+      this.emitEmergency(state);
     }
     return state;
   }
@@ -113,24 +115,18 @@ export class FamilyGateway implements OnGatewayDisconnect {
       payload.decision,
       payload.note,
     );
-    this.server.to(state.roomId).emit('room_state', state);
-    this.server.to(state.roomId).emit('protection_resolved', {
-      roomId: state.roomId,
-      status: state.status,
-      message: state.resolutionMessage,
-    });
+    this.clearCoolOff(state.roomId);
+    this.emitRoomState(state);
+    this.emitResolved(state);
     return state;
   }
 
   @SubscribeMessage('parent_safe_exit')
   handleParentSafeExit(@MessageBody() payload: { roomId: string }) {
     const state = this.familyService.applyParentSafeExit(payload.roomId);
-    this.server.to(state.roomId).emit('room_state', state);
-    this.server.to(state.roomId).emit('protection_resolved', {
-      roomId: state.roomId,
-      status: state.status,
-      message: state.resolutionMessage,
-    });
+    this.clearCoolOff(state.roomId);
+    this.emitRoomState(state);
+    this.emitResolved(state);
     return state;
   }
 
@@ -142,19 +138,31 @@ export class FamilyGateway implements OnGatewayDisconnect {
       payload.roomId,
       payload.thresholdVnd,
     );
-    this.server.to(state.roomId).emit('room_state', state);
+    this.emitRoomState(state);
     return state;
   }
 
   @SubscribeMessage('reset_room')
   handleResetRoom(@MessageBody() payload: { roomId: string }) {
     const state = this.familyService.resetRoom(payload.roomId);
-    this.server.to(state.roomId).emit('room_state', state);
+    this.clearCoolOff(state.roomId);
+    this.emitRoomState(state);
     return state;
   }
 
-  broadcastEmergency(state: import('./family.types.js').FamilyRoomState) {
-    this.server?.to(state.roomId).emit('room_state', state);
+  broadcastEmergency(state: FamilyRoomState) {
+    this.emitRoomState(state);
+    this.emitEmergency(state);
+  }
+
+  private emitRoomState(state: FamilyRoomState) {
+    this.server?.to(parentChannel(state.roomId)).emit('room_state', state);
+    this.server
+      ?.to(guardianChannel(state.roomId))
+      .emit('room_state', this.familyService.toGuardianView(state));
+  }
+
+  private emitEmergency(state: FamilyRoomState) {
     this.server?.to(state.roomId).emit('guardian_emergency', {
       roomId: state.roomId,
       riskScore: state.riskScore,
@@ -163,5 +171,42 @@ export class FamilyGateway implements OnGatewayDisconnect {
       detectedTactics: state.detectedTactics,
       voiceWarningScript: state.voiceWarningScript,
     });
+    this.scheduleCoolOff(state);
+  }
+
+  private emitResolved(state: FamilyRoomState) {
+    this.server?.to(state.roomId).emit('protection_resolved', {
+      roomId: state.roomId,
+      status: state.status,
+      message: state.resolutionMessage,
+    });
+  }
+
+  /** Hẹn giờ hết thời gian giữ tiền; mỗi phòng chỉ có một hẹn giờ đang chạy. */
+  private scheduleCoolOff(state: FamilyRoomState) {
+    this.clearCoolOff(state.roomId);
+    const pending = state.pendingTransfer;
+    if (state.status !== 'LOCKDOWN' || !pending) return;
+
+    const roomId = state.roomId;
+    const frozenAt = pending.frozenAt;
+    const delayMs = Math.max(0, Date.parse(pending.coolOffEndsAt) - Date.now());
+    const timer = setTimeout(() => {
+      this.coolOffTimers.delete(roomId);
+      const expired = this.familyService.expireCoolOff(roomId, frozenAt);
+      if (!expired) return;
+      this.emitRoomState(expired);
+      this.emitResolved(expired);
+    }, delayMs);
+    timer.unref?.();
+    this.coolOffTimers.set(roomId, timer);
+  }
+
+  private clearCoolOff(roomId: string) {
+    const timer = this.coolOffTimers.get(roomId);
+    if (timer) {
+      clearTimeout(timer);
+      this.coolOffTimers.delete(roomId);
+    }
   }
 }

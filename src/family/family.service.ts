@@ -217,6 +217,30 @@ export class FamilyService {
     return room;
   }
 
+  /**
+   * Hết thời gian giữ tiền mà chưa ai quyết định: hủy khoản chuyển cho an toàn.
+   * `frozenAt` phải khớp lần giữ tiền đang chạy, để hẹn giờ cũ (sau khi làm lại
+   * hoặc bị giữ lần nữa) không đụng vào trạng thái mới. Trả về null nếu không có gì để làm.
+   */
+  expireCoolOff(roomId: string, frozenAt: string): FamilyRoomState | null {
+    const room = this.getOrCreateRoom(roomId);
+    if (room.status !== 'LOCKDOWN' || room.pendingTransfer?.frozenAt !== frozenAt) {
+      return null;
+    }
+    room.status = 'BLOCKED_SAFE';
+    room.resolutionMessage = `Hết 3 phút mà chưa ai xác nhận nên ${this.describeTransfer(room)} đã được hủy để giữ an toàn. Nếu đây là khoản chuyển thật, hãy gọi hỏi con rồi chuyển lại.`;
+    room.updatedAt = new Date().toISOString();
+    return room;
+  }
+
+  /**
+   * Bản trạng thái gửi cho máy con: bỏ lời thoại cuộc gọi. Con chỉ cần biết mức
+   * nguy hiểm, thủ đoạn bị phát hiện và khoản chuyển đang giữ.
+   */
+  toGuardianView(state: FamilyRoomState): FamilyRoomState {
+    return { ...state, transcript: [] };
+  }
+
   private describeTransfer(room: FamilyRoomState): string {
     return room.pendingTransfer
       ? `khoản chuyển ${room.pendingTransfer.amountVnd.toLocaleString('vi-VN')}₫`
