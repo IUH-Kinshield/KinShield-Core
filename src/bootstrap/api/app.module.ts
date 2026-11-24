@@ -1,8 +1,27 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { validateCoreEnvironment } from '@/config/environment.js';
+import { postgresDataSourceOptions } from '@/database/config/typeorm-options.js';
+import { AuthModule } from '@/modules/auth/auth.module.js';
 import { HealthModule } from '@/modules/health/health.module.js';
 
-// Chỉ lắp ghép HealthModule để core tối thiểu chạy mà không cần dịch vụ nền.
+// Lắp ghép cấu hình, PostgreSQL, auth và health theo cờ schema của từng môi trường.
 @Module({
-    imports: [HealthModule],
+    imports: [
+        ConfigModule.forRoot({
+            isGlobal: true,
+            validate: validateCoreEnvironment,
+        }),
+        TypeOrmModule.forRoot({
+            ...postgresDataSourceOptions,
+            // Đồng bộ schema và chạy migration loại trừ nhau; production luôn áp migration tường minh.
+            migrationsRun:
+                !postgresDataSourceOptions.synchronize &&
+                (process.env.NODE_ENV ?? 'development') === 'development',
+        }),
+        AuthModule,
+        HealthModule,
+    ],
 })
 export class AppModule {}

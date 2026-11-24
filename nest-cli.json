@@ -4,6 +4,13 @@
     "sourceRoot": "src",
     "entryFile": "bootstrap/api/main",
     "compilerOptions": {
-        "deleteOutDir": true
+        "deleteOutDir": true,
+        "assets": [
+            {
+                "include": "modules/auth/infrastructure/email/assets/**/*",
+                "outDir": "dist"
+            }
+        ],
+        "watchAssets": true
     }
 }
