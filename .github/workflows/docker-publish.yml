@@ -1,4 +1,4 @@
-name: Build & Push Docker Image (KinShield-API)
+name: Build & Push Docker Image (KinShield-Core)
 
 on:
   push:
@@ -30,7 +30,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ secrets.DOCKER_USERNAME }}/kinshield-api
+          images: ${{ secrets.DOCKER_USERNAME }}/kinshield-core
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=sha,prefix=sha-
