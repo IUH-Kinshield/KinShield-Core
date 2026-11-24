@@ -19,17 +19,6 @@ export class FamilyController {
     private readonly aiClient: AiClientService,
   ) {}
 
-  @Get('health')
-  async getHealth() {
-    const ai = await this.aiClient.checkHealth();
-    return {
-      service: 'kinshield-api',
-      status: 'ok',
-      timestamp: new Date().toISOString(),
-      aiService: ai,
-    };
-  }
-
   @Get('family/:roomId')
   getRoomState(@Param('roomId') roomId: string) {
     return this.familyService.getOrCreateRoom(roomId);
