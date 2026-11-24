@@ -2,6 +2,7 @@
 /dist
 /node_modules
 /build
+*.tsbuildinfo
 
 # Logs
 logs
@@ -12,6 +13,7 @@ npm-debug.log*
 .env
 .env.*
 !.env.example
+!.env.production.example
 
 # Tests & IDE
 /coverage
