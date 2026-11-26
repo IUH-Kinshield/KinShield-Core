@@ -1,5 +1,5 @@
 // Nối Nest throttle với Redis bằng bộ đếm fixed-window và marker chặn nguyên tử.
-import { Injectable } from '@nestjs/common';
+import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import type { ThrottlerStorage } from '@nestjs/throttler';
 import { RedisConnection } from '@/infrastructure/redis/redis.connection.js';
 
@@ -38,7 +38,7 @@ export class RedisThrottlerStorage implements ThrottlerStorage {
         private readonly keyPrefix: string,
     ) {}
 
-    // Lua chạy tăng đếm, đặt hạn và chặn tạm thời trong cùng một thao tác Redis.
+    // Lua tăng đếm và đặt hạn nguyên tử. Nếu Redis gián đoạn, từ chối xử lý và cho phép client thử lại.
     async increment(
         key: string,
         ttl: number,
@@ -48,15 +48,25 @@ export class RedisThrottlerStorage implements ThrottlerStorage {
     ): Promise<ThrottlerStorageRecord> {
         const counterKey = `${this.keyPrefix}:throttle:${throttlerName}:${key}:hits`;
         const blockedKey = `${this.keyPrefix}:throttle:${throttlerName}:${key}:blocked`;
-        const values = (await this.redisConnection.client.eval(
-            INCREMENT_THROTTLE_SCRIPT,
-            2,
-            counterKey,
-            blockedKey,
-            ttl,
-            limit,
-            blockDuration,
-        )) as Array<number | string>;
+        const values = (await this.redisConnection.client
+            .eval(
+                INCREMENT_THROTTLE_SCRIPT,
+                2,
+                counterKey,
+                blockedKey,
+                ttl,
+                limit,
+                blockDuration,
+            )
+            .catch(() => {
+                // Bộ đếm bắt buộc dùng chung giữa API instance, nên không bỏ qua kiểm tra khi Redis lỗi.
+                throw new ServiceUnavailableException({
+                    statusCode: 503,
+                    code: 'AUTH_RATE_LIMIT_UNAVAILABLE',
+                    message:
+                        'Kiểm tra giới hạn truy cập tạm thời gián đoạn. Vui lòng thử lại.',
+                });
+            })) as Array<number | string>;
 
         // Redis dùng mili giây cho TTL. Nest đưa hai thời gian còn lại vào header HTTP theo giây.
         // Làm tròn lên để client không thử lại khi cửa sổ chặn còn một phần giây.

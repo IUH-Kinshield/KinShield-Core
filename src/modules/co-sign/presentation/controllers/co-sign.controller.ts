@@ -24,6 +24,7 @@ import {
     ApiHeader,
     ApiNotFoundResponse,
     ApiOkResponse,
+    ApiServiceUnavailableResponse,
     ApiOperation,
     ApiTags,
     ApiUnauthorizedResponse,
@@ -45,6 +46,12 @@ import { CoSignExceptionFilter } from '@/modules/co-sign/presentation/filters/co
 @ApiTags('Co-Sign')
 @ApiBearerAuth('access-token')
 @ApiUnauthorizedResponse({ description: 'Access JWT thiếu hoặc không hợp lệ.' })
+@ApiServiceUnavailableResponse({
+    type: CoSignErrorDto,
+    description:
+        'CO_SIGN_DATABASE_UNAVAILABLE hoặc AUTH_RATE_LIMIT_UNAVAILABLE. Thử lại với cùng key hoặc quyết định.',
+    headers: { 'Retry-After': { schema: { type: 'integer', example: 1 } } },
+})
 @ApiNotFoundResponse({
     type: CoSignErrorDto,
     description:

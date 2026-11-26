@@ -2,10 +2,13 @@
 import {
     Catch,
     HttpStatus,
+    Logger,
+    ServiceUnavailableException,
     type ArgumentsHost,
-    type ExceptionFilter,
 } from '@nestjs/common';
+import { BaseExceptionFilter, HttpAdapterHost } from '@nestjs/core';
 import type { Response } from 'express';
+import { isPostgresUnavailable } from '@/database/errors/is-postgres-unavailable.js';
 import {
     CoSignError,
     type CoSignErrorCode,
@@ -24,21 +27,48 @@ const HTTP_STATUS: Record<CoSignErrorCode, HttpStatus> = {
     CO_SIGN_ALREADY_RESOLVED: HttpStatus.CONFLICT,
 };
 
-// Tách lỗi nghiệp vụ dự kiến khỏi lỗi hạ tầng do Nest xử lý.
-@Catch(CoSignError)
-export class CoSignExceptionFilter implements ExceptionFilter<CoSignError> {
-    // Không cache kết quả hạn chế theo tài khoản, kể cả snapshot trong lỗi xung đột.
-    catch(error: CoSignError, host: ArgumentsHost): void {
-        const statusCode = HTTP_STATUS[error.code];
-        host.switchToHttp()
-            .getResponse<Response>()
-            .set('Cache-Control', 'no-store')
-            .status(statusCode)
-            .json({
+// Bao phủ lỗi kết nối ở guard và use case, dùng xử lý Nest cho lỗi khác.
+@Catch()
+export class CoSignExceptionFilter extends BaseExceptionFilter {
+    private readonly logger = new Logger(CoSignExceptionFilter.name);
+
+    constructor(adapter: HttpAdapterHost) {
+        super(adapter.httpAdapter);
+    }
+
+    // Xung đột nghiệp vụ giữ payload đã lọc. Lỗi kết nối cho phép client retry với cùng dữ liệu,
+    // còn validation và guard khác giữ nguyên hợp đồng lỗi Core.
+    override catch(error: unknown, host: ArgumentsHost): void {
+        const response = host.switchToHttp().getResponse<Response>();
+        if (error instanceof CoSignError) {
+            const statusCode = HTTP_STATUS[error.code];
+            response.set('Cache-Control', 'no-store').status(statusCode).json({
                 statusCode,
                 code: error.code,
                 message: error.message,
                 current: error.current,
             });
+            return;
+        }
+        if (isPostgresUnavailable(error)) {
+            this.logger.warn({
+                event: 'co_sign_database_unavailable',
+                occurredAt: new Date().toISOString(),
+            });
+            response
+                .set({ 'Cache-Control': 'no-store', 'Retry-After': '1' })
+                .status(HttpStatus.SERVICE_UNAVAILABLE)
+                .json({
+                    statusCode: HttpStatus.SERVICE_UNAVAILABLE,
+                    code: 'CO_SIGN_DATABASE_UNAVAILABLE',
+                    message:
+                        'Co-Sign tạm thời chưa thể xác nhận kết quả. Vui lòng thử lại.',
+                });
+            return;
+        }
+        if (error instanceof ServiceUnavailableException) {
+            response.set({ 'Cache-Control': 'no-store', 'Retry-After': '1' });
+        }
+        super.catch(error, host);
     }
 }

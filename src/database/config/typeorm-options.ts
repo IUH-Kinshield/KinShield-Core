@@ -37,6 +37,8 @@ export const postgresDataSourceOptions: Extract<
 > = {
     type: 'postgres',
     url: normalizePostgresSslMode(process.env.DATABASE_URL),
+    // Giới hạn chờ lấy kết nối mới khi PostgreSQL không phản hồi.
+    connectTimeoutMS: 5_000,
     // Đăng ký tường minh để TypeORM CLI, build production và Vitest cùng nạp đúng module ESM đã biên dịch.
     entities: [
         AuthEmailTokenEntity,
