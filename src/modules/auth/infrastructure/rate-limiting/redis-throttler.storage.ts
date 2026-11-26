@@ -58,11 +58,13 @@ export class RedisThrottlerStorage implements ThrottlerStorage {
             blockDuration,
         )) as Array<number | string>;
 
+        // Redis dùng mili giây cho TTL. Nest đưa hai thời gian còn lại vào header HTTP theo giây.
+        // Làm tròn lên để client không thử lại khi cửa sổ chặn còn một phần giây.
         return {
             totalHits: Number(values[0]),
-            timeToExpire: Math.max(0, Number(values[1])),
+            timeToExpire: Math.max(0, Math.ceil(Number(values[1]) / 1000)),
             isBlocked: Number(values[2]) === 1,
-            timeToBlockExpire: Math.max(0, Number(values[3])),
+            timeToBlockExpire: Math.max(0, Math.ceil(Number(values[3]) / 1000)),
         };
     }
 }
