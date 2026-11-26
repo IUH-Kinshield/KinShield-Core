@@ -133,6 +133,22 @@ describe('Co-Sign API (e2e)', () => {
         return body.id;
     }
 
+    // Ghép đúng qua mã một lần để nhận ID membership mới từ PostgreSQL.
+    async function pairGuardian(account: Account): Promise<string> {
+        const issued = await api
+            .post(`${families}/${familyId}/invitations`)
+            .auth(parent.token, { type: 'bearer' })
+            .expect(201);
+        const joined = await api
+            .post(`${families}/invitations/accept`)
+            .auth(account.token, { type: 'bearer' })
+            .send({ code: issued.body.code })
+            .expect(200);
+        return joined.body.members.find(
+            ({ role }: { role: string }) => role === 'GUARDIAN',
+        ).id;
+    }
+
     // Key ngẫu nhiên tạo trường hợp mới; caller truyền key cố định khi kiểm tra retry.
     function open(
         input: Record<string, unknown>,
@@ -332,18 +348,7 @@ describe('Co-Sign API (e2e)', () => {
         guardian = await register('Guardian B');
         outsider = await register('Outsider C');
         familyId = await createFamily(parent);
-        const issued = await api
-            .post(`${families}/${familyId}/invitations`)
-            .auth(parent.token, { type: 'bearer' })
-            .expect(201);
-        const joined = await api
-            .post(`${families}/invitations/accept`)
-            .auth(guardian.token, { type: 'bearer' })
-            .send({ code: issued.body.code })
-            .expect(200);
-        membershipId = joined.body.members.find(
-            ({ role }: { role: string }) => role === 'GUARDIAN',
-        ).id;
+        membershipId = await pairGuardian(guardian);
     });
 
     // Đóng HTTP server và các kết nối hạ tầng ở cuối suite.
@@ -1110,6 +1115,148 @@ describe('Co-Sign API (e2e)', () => {
                     hidden.id,
                 ]);
             });
+    });
+
+    // Tách assignment theo membership mới, kể cả khi chính tài khoản cũ được ghép lại.
+    it('keeps the old review and cursor private after the same guardian joins again', async () => {
+        // GIVEN: B từng giữ một yêu cầu rồi bị thu hồi và ghép lại cùng gia đình.
+        const { body: oldReview } = await open(transfer()).expect(201);
+        await revokeGuardian().expect(204);
+        const newMembershipId = await pairGuardian(guardian);
+        expect(newMembershipId).not.toBe(membershipId);
+        const { body: newReview } = await open(transfer()).expect(201);
+
+        // WHEN: B đọc danh sách với membership vừa nhận.
+        const path = `${families}/${familyId}/co-sign-requests`;
+        const page = await api
+            .get(path)
+            .auth(guardian.token, { type: 'bearer' })
+            .expect(200);
+
+        // THEN: Chỉ giao dịch mới xuất hiện. Chi tiết, cursor và quyết định cũ đều bị loại.
+        expect(page.body.items.map(({ id }: { id: string }) => id)).toEqual([
+            newReview.id,
+        ]);
+        await api
+            .get(path)
+            .auth(guardian.token, { type: 'bearer' })
+            .query({ cursor: oldReview.id })
+            .expect(400, {
+                statusCode: 400,
+                code: 'CO_SIGN_INVALID_CURSOR',
+                message: 'Con trỏ phân trang không hợp lệ.',
+            });
+        await read(oldReview.id, guardian).expect(404);
+        await decide(oldReview.id, 'APPROVE').expect(404);
+        expect(await audit(oldReview.id)).toMatchObject([
+            { event_type: 'CREATED' },
+            {
+                event_type: 'RESOLVED',
+                status: 'CANCELLED',
+                actor_user_id: parent.id,
+            },
+        ]);
+    });
+
+    // Replay phải trỏ tới cùng kết quả kể cả khi quyền Guardian và ngưỡng đã đổi sau lần tạo.
+    it('keeps the original cancellation when a creation is retried after guardian replacement', async () => {
+        // GIVEN: A mất phản hồi tạo, B bị gỡ rồi ghép lại làm Guardian mới.
+        const input = transfer();
+        const key = randomUUID();
+        const { body: initial } = await open(input, key).expect(201);
+        await revokeGuardian().expect(204);
+        await pairGuardian(guardian);
+        await api
+            .patch(`${families}/${familyId}/threshold`)
+            .auth(parent.token, { type: 'bearer' })
+            .send({ thresholdVnd: 6_000_000 })
+            .expect(200);
+
+        // WHEN: A gửi lại nguyên payload và key của lần tạo cũ.
+        const { body: replay } = await open(input, key).expect(200);
+
+        // THEN: Không mở lại, không gán Guardian mới và giữ nguyên snapshot của thời điểm tạo.
+        expect(replay).toMatchObject({
+            id: initial.id,
+            status: 'CANCELLED',
+            version: 2,
+            thresholdVnd: 5_000_000,
+            expiresAt: initial.expiresAt,
+        });
+        await read(initial.id, guardian).expect(404);
+        expect(await audit(initial.id)).toHaveLength(2);
+    });
+
+    // Cùng key và transaction ID phải độc lập theo family trong luồng giao dịch mô phỏng.
+    it('scopes simultaneous idempotency keys and transaction IDs to their family', async () => {
+        // GIVEN: Cùng Parent có hai gia đình và một payload nằm dưới cả hai ngưỡng.
+        const secondFamilyId = await createFamily(parent);
+        const input = transfer(1);
+        const key = randomUUID();
+
+        // WHEN: Cùng dữ liệu được gửi đồng thời trong hai phạm vi gia đình.
+        const [first, second] = await Promise.all([
+            open(input, key).expect(201),
+            open(input, key, parent, secondFamilyId).expect(201),
+        ]);
+
+        // THEN: Mỗi gia đình chỉ có một request và retry tìm lại đúng request của mình.
+        expect(first.body).toMatchObject({ familyId, status: 'NOT_REQUIRED' });
+        expect(second.body).toMatchObject({
+            familyId: secondFamilyId,
+            status: 'NOT_REQUIRED',
+        });
+        expect(first.body.id).not.toBe(second.body.id);
+        expect((await open(input, key).expect(200)).body.id).toBe(
+            first.body.id,
+        );
+        expect(
+            (await open(input, key, parent, secondFamilyId).expect(200)).body
+                .id,
+        ).toBe(second.body.id);
+        await read(second.body.id).expect(404);
+        expect(await audit(first.body.id)).toHaveLength(1);
+        expect(await audit(second.body.id)).toHaveLength(1);
+    });
+
+    // Sắp xếp phải có ID phân xử khi nhiều bản ghi trùng thời điểm, kể cả có giao dịch mới chèn đầu.
+    it('keeps a stable page cursor for reviews created in the same millisecond', async () => {
+        // GIVEN: Ba bản ghi có cùng created_at trong DB E2E và Guardian đã lấy trang đầu.
+        const { body: first } = await open(transfer()).expect(201);
+        const { body: second } = await open(transfer()).expect(201);
+        const { body: third } = await open(transfer()).expect(201);
+        const ordered = [first.id, second.id, third.id].sort(
+            (left: string, right: string) => right.localeCompare(left),
+        );
+        await context.dataSource.query(
+            `UPDATE co_sign_requests SET created_at = date_trunc('milliseconds', statement_timestamp()) - interval '2 seconds'
+                WHERE id = ANY($1::uuid[])`,
+            [ordered],
+        );
+        const path = `${families}/${familyId}/co-sign-requests`;
+        const initial = await api
+            .get(path)
+            .auth(guardian.token, { type: 'bearer' })
+            .query({ limit: 1 })
+            .expect(200);
+        expect(initial.body.items.map(({ id }: { id: string }) => id)).toEqual(
+            ordered.slice(0, 1),
+        );
+        expect(initial.body.nextCursor).toBe(ordered[0]);
+        await open(transfer()).expect(201);
+
+        // WHEN: Lấy phần còn lại bằng cursor của trang đầu.
+        const remaining = await api
+            .get(path)
+            .auth(guardian.token, { type: 'bearer' })
+            .query({ limit: 2, cursor: initial.body.nextCursor })
+            .expect(200);
+
+        // THEN: Trả đủ hai bản ghi ở sau mốc cũ theo đúng thứ tự, không lặp hàng hay chen hàng mới.
+        expect(
+            remaining.body.items.map(({ id }: { id: string }) => id),
+        ).toEqual(ordered.slice(1));
+        expect(remaining.body.nextCursor).toBeNull();
     });
 
     // Swagger cần đủ hợp đồng để thử với token A/B, có mốc thời gian và mô tả xung đột.
