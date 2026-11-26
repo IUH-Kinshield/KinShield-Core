@@ -27,6 +27,7 @@ type FamilyViewRow = FamilyHeader & {
     viewerRole: FamilyRole;
     membershipId: string;
     userId: string;
+    displayName: string;
     memberRole: FamilyRole;
     joinedAt: Date;
 };
@@ -42,9 +43,10 @@ function toSnapshot(
         name: family.name,
         thresholdVnd: family.thresholdVnd,
         viewerRole,
-        members: members.map(({ id, userId, role, joinedAt }) => ({
+        members: members.map(({ id, userId, displayName, role, joinedAt }) => ({
             id,
             userId,
+            displayName,
             role,
             joinedAt,
         })),
@@ -70,7 +72,7 @@ export class TypeOrmFamilyRepository implements FamilyRepository {
                     role: 'PARENT',
                 }),
             );
-            return toSnapshot(family, parent.role, [parent]);
+            return this.readLockedSnapshot(manager, family, parent.role);
         });
     }
 
@@ -95,12 +97,13 @@ export class TypeOrmFamilyRepository implements FamilyRepository {
             `SELECT family.id, family.name, family.threshold_vnd AS "thresholdVnd",
                     viewer.role AS "viewerRole", member.id AS "membershipId",
                     member.user_id AS "userId", member.role AS "memberRole",
-                    member.joined_at AS "joinedAt"
+                    member.joined_at AS "joinedAt", account.display_name AS "displayName"
              FROM families family
              INNER JOIN family_memberships viewer
                 ON viewer.family_id = family.id AND viewer.user_id = $2 AND viewer.revoked_at IS NULL
              INNER JOIN family_memberships member
                 ON member.family_id = family.id AND member.revoked_at IS NULL
+             INNER JOIN auth_users account ON account.id = member.user_id
              WHERE family.id = $1
              ORDER BY member.role DESC`,
             [familyId, userId],
@@ -116,11 +119,13 @@ export class TypeOrmFamilyRepository implements FamilyRepository {
                     membershipId,
                     userId: memberUserId,
                     memberRole,
+                    displayName,
                     joinedAt,
                 }) => ({
                     id: membershipId,
                     userId: memberUserId,
                     role: memberRole,
+                    displayName,
                     joinedAt,
                 }),
             ),
@@ -349,16 +354,21 @@ export class TypeOrmFamilyRepository implements FamilyRepository {
             throw new FamilyError('FAMILY_INVITATION_EXPIRED');
     }
 
-    // Sau thao tác ghi, trả đúng danh sách active trong transaction đang giữ khóa family.
+    // Sau khi ghi, vẫn giữ khóa family trong lúc đọc danh sách active và tên hiển thị được phép.
     private async readLockedSnapshot(
         manager: EntityManager,
         family: FamilyEntity,
         viewerRole: FamilyRole,
     ): Promise<FamilySnapshot> {
-        const members = await manager.find(FamilyMembershipEntity, {
-            where: { familyId: family.id, revokedAt: IsNull() },
-            order: { role: 'DESC' },
-        });
+        const members = await manager.query<FamilyMember[]>(
+            `SELECT member.id, member.user_id AS "userId", member.role,
+                member.joined_at AS "joinedAt", account.display_name AS "displayName"
+             FROM family_memberships member
+             INNER JOIN auth_users account ON account.id = member.user_id
+             WHERE member.family_id = $1 AND member.revoked_at IS NULL
+             ORDER BY member.role DESC`,
+            [family.id],
+        );
         return toSnapshot(family, viewerRole, members);
     }
 }

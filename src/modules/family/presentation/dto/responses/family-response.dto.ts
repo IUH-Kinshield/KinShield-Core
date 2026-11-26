@@ -11,6 +11,9 @@ export class FamilyMemberDto {
     @ApiProperty({ format: 'uuid' })
     userId!: string;
 
+    @ApiProperty({ example: 'Nguyễn An' })
+    displayName!: string;
+
     @ApiProperty({ enum: ['PARENT', 'GUARDIAN'] })
     role!: FamilyRole;
 
@@ -30,7 +33,7 @@ export class FamilySummaryDto {
     viewerRole!: FamilyRole;
 }
 
-// Chi tiết bổ sung ngưỡng và danh sách thành viên đang hoạt động.
+// Chi tiết bổ sung ngưỡng và tên hiển thị của thành viên đang hoạt động.
 export class FamilyResponseDto extends FamilySummaryDto {
     @ApiProperty({ type: 'integer', example: DEFAULT_FAMILY_THRESHOLD_VND })
     thresholdVnd!: number;

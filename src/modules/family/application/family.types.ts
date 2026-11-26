@@ -4,6 +4,7 @@ export type FamilyRole = 'PARENT' | 'GUARDIAN';
 export type FamilyMember = {
     id: string;
     userId: string;
+    displayName: string;
     role: FamilyRole;
     joinedAt: Date;
 };
