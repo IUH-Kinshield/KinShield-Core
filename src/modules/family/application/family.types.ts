@@ -16,6 +16,8 @@ export type FamilySnapshot = {
     members: FamilyMember[];
 };
 
+export type FamilySummary = Pick<FamilySnapshot, 'id' | 'name' | 'viewerRole'>;
+
 export type FamilyInvitationInfo = {
     id: string;
     familyId: string;

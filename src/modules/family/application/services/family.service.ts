@@ -6,6 +6,7 @@ import { FamilyError } from '@/modules/family/application/errors/family.error.js
 import { isValidFamilyThresholdVnd } from '@/modules/family/application/family-rules.js';
 import type {
     FamilySnapshot,
+    FamilySummary,
     IssuedFamilyInvitation,
 } from '@/modules/family/application/family.types.js';
 import {
@@ -33,6 +34,11 @@ export class FamilyService {
     // Tạo gia đình cùng thành viên PARENT từ người gọi đã xác thực.
     create(userId: string, name: string): Promise<FamilySnapshot> {
         return this.families.create(userId, name);
+    }
+
+    // Khôi phục danh sách gia đình theo JWT để thiết bị mới tìm được các membership active.
+    list(userId: string): Promise<FamilySummary[]> {
+        return this.families.listForMember(userId);
     }
 
     // Chỉ trả thông tin khi người gọi vẫn còn membership active.

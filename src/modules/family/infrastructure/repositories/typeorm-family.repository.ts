@@ -18,6 +18,7 @@ import type {
     FamilyMember,
     FamilyRole,
     FamilySnapshot,
+    FamilySummary,
 } from '@/modules/family/application/family.types.js';
 import type { FamilyRepository } from '@/modules/family/application/ports/family.repository.js';
 
@@ -71,6 +72,18 @@ export class TypeOrmFamilyRepository implements FamilyRepository {
             );
             return toSnapshot(family, parent.role, [parent]);
         });
+    }
+
+    // Liệt kê đúng membership đang active của người gọi với ba trường dùng để chọn gia đình.
+    listForMember(userId: string): Promise<FamilySummary[]> {
+        return this.dataSource.query<FamilySummary[]>(
+            `SELECT family.id, family.name, viewer.role AS "viewerRole"
+             FROM family_memberships viewer
+             INNER JOIN families family ON family.id = viewer.family_id
+             WHERE viewer.user_id = $1 AND viewer.revoked_at IS NULL
+             ORDER BY viewer.joined_at DESC, family.id`,
+            [userId],
+        );
     }
 
     // Đọc membership của người gọi và thành viên active trong cùng một snapshot PostgreSQL.

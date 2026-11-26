@@ -36,7 +36,10 @@ import { AcceptFamilyInvitationDto } from '@/modules/family/presentation/dto/req
 import { CreateFamilyDto } from '@/modules/family/presentation/dto/requests/create-family.dto.js';
 import { UpdateFamilyThresholdDto } from '@/modules/family/presentation/dto/requests/update-family-threshold.dto.js';
 import { FamilyInvitationResponseDto } from '@/modules/family/presentation/dto/responses/family-invitation-response.dto.js';
-import { FamilyResponseDto } from '@/modules/family/presentation/dto/responses/family-response.dto.js';
+import {
+    FamilyResponseDto,
+    FamilySummaryDto,
+} from '@/modules/family/presentation/dto/responses/family-response.dto.js';
 import { FamilyExceptionFilter } from '@/modules/family/presentation/filters/family-exception.filter.js';
 
 // Không có route Public. Hành động giới hạn theo role được kiểm tra trong adapter.
@@ -60,6 +63,17 @@ export class FamilyController {
         @Body() body: CreateFamilyDto,
     ): Promise<FamilyResponseDto> {
         return this.families.create(user.id, body.name);
+    }
+
+    // Phiên mới tra các gia đình của chính người gọi, kể cả khi thiết bị chưa từng biết ID.
+    @Get()
+    @Header('Cache-Control', 'no-store')
+    @ApiOperation({
+        summary: 'Liệt kê các gia đình của tài khoản đang đăng nhập',
+    })
+    @ApiOkResponse({ type: FamilySummaryDto, isArray: true })
+    list(@CurrentUser() user: AuthUser): Promise<FamilySummaryDto[]> {
+        return this.families.list(user.id);
     }
 
     // Dữ liệu gia đình phải được xác minh quyền lại mỗi lần đọc, kể cả sau khi thu hồi.

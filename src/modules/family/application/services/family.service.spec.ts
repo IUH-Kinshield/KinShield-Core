@@ -16,6 +16,7 @@ const family: FamilySnapshot = {
 
 const repository = {
     create: vi.fn<FamilyRepository['create']>(),
+    listForMember: vi.fn<FamilyRepository['listForMember']>(),
     findForMember: vi.fn<FamilyRepository['findForMember']>(),
     issueInvitation: vi.fn<FamilyRepository['issueInvitation']>(),
     acceptInvitation: vi.fn<FamilyRepository['acceptInvitation']>(),

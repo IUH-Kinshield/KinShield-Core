@@ -18,19 +18,22 @@ export class FamilyMemberDto {
     joinedAt!: Date;
 }
 
-// Chỉ công bố vai trò người gọi, ngưỡng và danh sách thành viên hiện tại.
-export class FamilyResponseDto {
+// Danh sách khôi phục phiên chỉ cần định danh, tên gia đình và vai trò hiện tại.
+export class FamilySummaryDto {
     @ApiProperty({ format: 'uuid' })
     id!: string;
 
     @ApiProperty({ example: 'Gia đình An' })
     name!: string;
 
-    @ApiProperty({ type: 'integer', example: DEFAULT_FAMILY_THRESHOLD_VND })
-    thresholdVnd!: number;
-
     @ApiProperty({ enum: ['PARENT', 'GUARDIAN'] })
     viewerRole!: FamilyRole;
+}
+
+// Chi tiết bổ sung ngưỡng và danh sách thành viên đang hoạt động.
+export class FamilyResponseDto extends FamilySummaryDto {
+    @ApiProperty({ type: 'integer', example: DEFAULT_FAMILY_THRESHOLD_VND })
+    thresholdVnd!: number;
 
     @ApiProperty({ type: () => [FamilyMemberDto] })
     members!: FamilyMemberDto[];

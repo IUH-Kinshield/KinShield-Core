@@ -3,12 +3,14 @@ import type { CoSignUpdate } from '@/modules/co-sign/application/ports/co-sign-p
 import type {
     FamilyInvitationInfo,
     FamilySnapshot,
+    FamilySummary,
 } from '@/modules/family/application/family.types.js';
 
 export const FAMILY_REPOSITORY = Symbol('FAMILY_REPOSITORY');
 
 export type FamilyRepository = {
     create(userId: string, name: string): Promise<FamilySnapshot>;
+    listForMember(userId: string): Promise<FamilySummary[]>;
     findForMember(familyId: string, userId: string): Promise<FamilySnapshot>;
     issueInvitation(
         familyId: string,
