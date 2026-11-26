@@ -7,6 +7,7 @@ import type {
     CoSignPageQuery,
     SimulatedTransfer,
 } from '@/modules/co-sign/application/co-sign.types.js';
+import type { VerifiedCoSignRisk } from '@/modules/co-sign/application/co-sign-risk.js';
 
 export const CO_SIGN_REPOSITORY = Symbol('CO_SIGN_REPOSITORY');
 
@@ -14,7 +15,8 @@ export type OpenCoSignRequest = {
     idempotencyKey: string;
     fingerprint: string;
     transfer: SimulatedTransfer;
-    riskScore: number | null;
+    // Chỉ gọi khi PARENT có quyền và kho xác nhận đây là lượt tạo mới.
+    readRisk?: () => Promise<VerifiedCoSignRisk | null>;
 };
 
 export type OpenCoSignResult = { created: boolean; request: CoSignDetail };

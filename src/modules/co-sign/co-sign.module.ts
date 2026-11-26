@@ -29,8 +29,10 @@ import { CoSignExceptionFilter } from '@/modules/co-sign/presentation/filters/co
 import { CoSignRealtimeGateway } from '@/modules/co-sign/presentation/realtime/co-sign-realtime.gateway.js';
 
 const riskSource: CoSignRiskSource = {
-    // Phase 03 sẽ xét ngưỡng VND khi không có điểm nội bộ; test thay provider bằng fixture gắn ID.
-    scoreFor: () => null,
+    // Core dùng luật VND khi chưa nối nguồn thật. Fixture thay cổng này trong E2E.
+    async find() {
+        return null;
+    },
 };
 
 const expirationOptions: CoSignExpirationOptions = {

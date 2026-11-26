@@ -10,6 +10,7 @@ import {
     readDatabaseNow,
 } from '@/database/transactions/family-transaction.js';
 import { CoSignError } from '@/modules/co-sign/application/co-sign.error.js';
+import { coSignRiskScoreAt } from '@/modules/co-sign/application/co-sign-risk.js';
 import {
     CO_SIGN_DEADLINE_MS,
     evaluateCoSignReasons,
@@ -43,7 +44,7 @@ function visibleRequests(member: FamilyMembershipEntity) {
 export class TypeOrmCoSignRepository implements CoSignRepository {
     constructor(private readonly database: DataSource) {}
 
-    // Đối chiếu role và retry trước khi xét ngưỡng, nhằm giữ nguyên quyết định của giao dịch đã tạo.
+    // Đối chiếu role và retry trước khi tra cứu tín hiệu, giữ nguyên quyết định của giao dịch đã tạo.
     // Việc chụp ngưỡng và assignment dùng cùng khóa với đổi ngưỡng hoặc thu hồi GUARDIAN.
     // Ghi request và audit tạo cùng transaction; lỗi từ một thao tác làm cả hai rollback.
     create(
@@ -91,10 +92,14 @@ export class TypeOrmCoSignRepository implements CoSignRepository {
                 });
             }
 
+            // Lấy giờ DB sau khóa và tra cứu. Cùng mốc đó để xét hiệu lực và chụp snapshot.
+            const risk = input.readRisk ? await input.readRisk() : null;
+            const now = await readDatabaseNow(manager);
+            const riskScore = coSignRiskScoreAt(risk, now);
             const reasons = evaluateCoSignReasons(
                 input.transfer.amountVnd,
                 family.thresholdVnd,
-                input.riskScore,
+                riskScore,
             );
             const guardian = reasons.length
                 ? await manager.findOneBy(FamilyMembershipEntity, {
@@ -107,7 +112,6 @@ export class TypeOrmCoSignRepository implements CoSignRepository {
             if (reasons.length && !guardian)
                 throw new CoSignError('GUARDIAN_REQUIRED');
 
-            const now = await readDatabaseNow(manager);
             const request = manager.create(CoSignRequestEntity, {
                 ...input.transfer,
                 id: randomUUID(),
@@ -117,7 +121,7 @@ export class TypeOrmCoSignRepository implements CoSignRepository {
                 idempotencyKey: input.idempotencyKey,
                 fingerprint: input.fingerprint,
                 thresholdVnd: family.thresholdVnd,
-                riskScore: input.riskScore,
+                riskScore,
                 reasonCodes: reasons,
                 status: guardian ? 'PENDING_REVIEW' : 'NOT_REQUIRED',
                 createdAt: now,

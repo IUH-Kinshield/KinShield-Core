@@ -9,6 +9,7 @@ import type {
 } from '@/modules/co-sign/application/co-sign.types.js';
 import {
     CO_SIGN_RISK_SOURCE,
+    type CoSignRiskAssessment,
     type CoSignRiskSource,
 } from '@/modules/co-sign/application/ports/co-sign-risk-source.js';
 import {
@@ -17,6 +18,7 @@ import {
     createAuthEmailCapture,
     type AuthE2EApplication,
 } from '../helpers/auth-e2e.helper.js';
+import { createCoSignRiskFixture } from './co-sign-risk.fixture.js';
 
 const DATABASE = 'kinshield_core_auth_e2e';
 const localHosts = new Set(['localhost', '127.0.0.1', '[::1]']);
@@ -64,7 +66,7 @@ function assertIsolatedEnvironment(): void {
 }
 
 describe('Co-Sign API (e2e)', () => {
-    const scores = new Map<string, number>();
+    const assessments = new Map<string, CoSignRiskAssessment>();
     let context: AuthE2EApplication;
     let api: ReturnType<typeof request>;
     let parent: Account;
@@ -259,9 +261,10 @@ describe('Co-Sign API (e2e)', () => {
     beforeAll(async () => {
         assertIsolatedEnvironment();
         const riskFixture: CoSignRiskSource = {
-            // Điểm chỉ khớp family và transaction của fixture, không có dữ liệu HTTP điều khiển điểm.
-            scoreFor: (id, transactionId) =>
-                scores.get(`${id}:${transactionId}`) ?? null,
+            // Chỉ tra dữ liệu đã đăng ký qua fixture nội bộ. Core đối chiếu lại toàn bộ ngữ cảnh.
+            async find({ assessmentId }) {
+                return assessments.get(assessmentId) ?? null;
+            },
         };
         context = await createAuthE2EApplication(
             createAuthEmailCapture(),
@@ -281,7 +284,7 @@ describe('Co-Sign API (e2e)', () => {
             'SELECT current_database() AS name',
         );
         if (name !== DATABASE) throw new Error('Unsafe Co-Sign E2E database');
-        scores.clear();
+        assessments.clear();
         await context.dataSource.query('TRUNCATE TABLE families CASCADE');
         await clearAuthE2EState(
             context.dataSource,
@@ -329,8 +332,18 @@ describe('Co-Sign API (e2e)', () => {
         ] as const;
         for (const [amount, known, score, status, reasonCodes] of cases) {
             const input = transfer(amount, known);
-            scores.set(`${familyId}:${input.transactionId}`, score);
-            await open(input)
+            const assessment = createCoSignRiskFixture(
+                {
+                    familyId,
+                    transactionId: input.transactionId,
+                    recipientRef: input.recipientRef,
+                    ownerUserId: parent.id,
+                },
+                'XRAY',
+                score,
+            );
+            assessments.set(assessment.assessmentId, assessment);
+            await open({ ...input, riskAssessmentId: assessment.assessmentId })
                 .expect(201)
                 .expect('Cache-Control', 'no-store')
                 .expect(({ body }) => {

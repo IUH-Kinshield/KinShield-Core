@@ -2,10 +2,10 @@
 import { createHash } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { CoSignError } from '@/modules/co-sign/application/co-sign.error.js';
+import { readCoSignRisk } from '@/modules/co-sign/application/co-sign-risk.js';
 import {
     CO_SIGN_IDEMPOTENCY_KEY_PATTERN,
     isValidCoSignAmount,
-    normalizeCoSignRiskScore,
 } from '@/modules/co-sign/application/co-sign-rules.js';
 import type {
     CoSignAction,
@@ -13,6 +13,7 @@ import type {
     CoSignDetail,
     CoSignPage,
     CoSignPageQuery,
+    CreateCoSignInput,
     SimulatedTransfer,
 } from '@/modules/co-sign/application/co-sign.types.js';
 import {
@@ -31,8 +32,11 @@ import {
 } from '@/modules/co-sign/application/ports/co-sign.repository.js';
 import { CoSignPostCommitService } from '@/modules/co-sign/application/services/co-sign-post-commit.service.js';
 
-// Fingerprint theo thứ tự cố định để so retry của cùng giao dịch, không phụ thuộc snapshot server.
-function fingerprintTransfer(transfer: SimulatedTransfer): string {
+// So cả tham chiếu người dùng đã gửi, nhưng giữ fingerprint cũ khi giao dịch không có tham chiếu.
+function fingerprintTransfer(
+    transfer: SimulatedTransfer,
+    riskAssessmentId: string | undefined,
+): string {
     const {
         transactionId,
         amountVnd,
@@ -48,6 +52,7 @@ function fingerprintTransfer(transfer: SimulatedTransfer): string {
                 recipientRef,
                 recipientLabel,
                 recipientKnown,
+                ...(riskAssessmentId === undefined ? [] : [riskAssessmentId]),
             ]),
         )
         .digest('hex');
@@ -64,12 +69,13 @@ export class CoSignService {
         private readonly postCommit: CoSignPostCommitService,
     ) {}
 
-    // Chặn đầu vào không hợp lệ trước khi tạo fingerprint. Điểm đến từ cổng nội bộ.
-    // Chỉ lượt tạo thật mới phát thông báo; retry cùng key có thể khôi phục marker pending bị mất.
+    // Chặn đầu vào không hợp lệ rồi tách tham chiếu ra khỏi dữ liệu giao dịch.
+    // Kho xác nhận quyền và lượt tạo mới trước khi gọi nguồn đánh giá theo ngữ cảnh.
+    // Chỉ lượt tạo thật mới phát thông báo. Retry vẫn có thể khôi phục marker pending bị mất.
     async create(
         actor: CoSignActor,
         idempotencyKey: string | undefined,
-        transfer: SimulatedTransfer,
+        { riskAssessmentId, ...transfer }: CreateCoSignInput,
     ): Promise<OpenCoSignResult> {
         if (
             !idempotencyKey ||
@@ -79,14 +85,22 @@ export class CoSignService {
         if (!isValidCoSignAmount(transfer.amountVnd))
             throw new CoSignError('CO_SIGN_INVALID_AMOUNT');
 
-        const riskScore = normalizeCoSignRiskScore(
-            this.risks.scoreFor(actor.familyId, transfer.transactionId),
-        );
+        // Tham chiếu chỉ chọn kết quả nội bộ. JWT và giao dịch hiện tại quyết định phạm vi.
+        const readRisk = riskAssessmentId
+            ? () =>
+                  readCoSignRisk(this.risks, {
+                      assessmentId: riskAssessmentId,
+                      ownerUserId: actor.userId,
+                      familyId: actor.familyId.toLowerCase(),
+                      transactionId: transfer.transactionId,
+                      recipientRef: transfer.recipientRef,
+                  })
+            : undefined;
         const result = await this.requests.create(actor, {
             idempotencyKey,
-            fingerprint: fingerprintTransfer(transfer),
+            fingerprint: fingerprintTransfer(transfer, riskAssessmentId),
             transfer,
-            riskScore,
+            readRisk,
         });
         const { request } = result;
         await this.cache.reconcile([request], request.serverNow);

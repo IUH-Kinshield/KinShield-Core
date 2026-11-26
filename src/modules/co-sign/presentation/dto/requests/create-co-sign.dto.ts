@@ -1,5 +1,5 @@
-// Dữ liệu tối thiểu cho một giao dịch mô phỏng; điểm rủi ro không thuộc hợp đồng HTTP.
-import { ApiProperty } from '@nestjs/swagger';
+// Dữ liệu giao dịch mô phỏng và tham chiếu tùy chọn đến đánh giá nội bộ do Core kiểm tra.
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
     IsBoolean,
@@ -9,6 +9,7 @@ import {
     Length,
     Max,
     Min,
+    ValidateIf,
 } from 'class-validator';
 import { MAX_CO_SIGN_AMOUNT_VND } from '@/modules/co-sign/application/co-sign-rules.js';
 
@@ -17,7 +18,7 @@ function lowercaseUuid(value: unknown): unknown {
     return typeof value === 'string' ? value.toLowerCase() : value;
 }
 
-// Chỉ nhận nhãn demo gọn, không có số tài khoản và dữ liệu nguồn rủi ro trong DTO.
+// Chỉ nhận nhãn demo và ID đánh giá. Điểm, lý do và deadline do Core quyết định.
 export class CreateCoSignDto {
     @ApiProperty({ format: 'uuid', description: 'ID của giao dịch mô phỏng.' })
     @Transform(({ value }) => lowercaseUuid(value))
@@ -57,4 +58,15 @@ export class CreateCoSignDto {
     })
     @IsBoolean()
     recipientKnown!: boolean;
+
+    @ApiPropertyOptional({
+        format: 'uuid',
+        description:
+            'ID đánh giá đã hoàn tất. Core chỉ áp dụng khi đánh giá còn hiệu lực và khớp tài khoản, gia đình, giao dịch.',
+    })
+    @Transform(({ value }) => lowercaseUuid(value))
+    // Chỉ bỏ qua kiểm tra khi trường vắng mặt. Giá trị null hoặc khác UUID không hợp lệ.
+    @ValidateIf((_, value: unknown) => value !== undefined)
+    @IsUUID('4')
+    riskAssessmentId?: string;
 }

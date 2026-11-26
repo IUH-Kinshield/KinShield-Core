@@ -26,6 +26,10 @@ export type SimulatedTransfer = {
     recipientKnown: boolean;
 };
 
+export type CreateCoSignInput = SimulatedTransfer & {
+    riskAssessmentId?: string;
+};
+
 export type CoSignActor = { familyId: string; userId: string };
 
 export type CoSignView = {
