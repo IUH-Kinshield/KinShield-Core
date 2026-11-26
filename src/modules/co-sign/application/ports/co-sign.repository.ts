@@ -1,0 +1,34 @@
+// Giao tiếp với kho Co-Sign; việc khóa, đối chiếu membership và audit nằm trong adapter.
+import type {
+    CoSignAction,
+    CoSignActor,
+    CoSignDetail,
+    CoSignPage,
+    CoSignPageQuery,
+    SimulatedTransfer,
+} from '@/modules/co-sign/application/co-sign.types.js';
+
+export const CO_SIGN_REPOSITORY = Symbol('CO_SIGN_REPOSITORY');
+
+export type OpenCoSignRequest = {
+    idempotencyKey: string;
+    fingerprint: string;
+    transfer: SimulatedTransfer;
+    riskScore: number | null;
+};
+
+export type OpenCoSignResult = { created: boolean; request: CoSignDetail };
+
+export type CoSignRepository = {
+    create(
+        actor: CoSignActor,
+        input: OpenCoSignRequest,
+    ): Promise<OpenCoSignResult>;
+    list(actor: CoSignActor, pagination: CoSignPageQuery): Promise<CoSignPage>;
+    get(actor: CoSignActor, requestId: string): Promise<CoSignDetail>;
+    decide(
+        actor: CoSignActor,
+        requestId: string,
+        action: CoSignAction,
+    ): Promise<CoSignDetail>;
+};
