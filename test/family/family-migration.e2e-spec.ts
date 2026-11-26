@@ -6,12 +6,18 @@ import { DataSource } from 'typeorm';
 import { postgresDataSourceOptions } from '@/database/config/typeorm-options.js';
 import { CreateAuthenticationTables1795478400000 } from '@/database/migrations/1795478400000-CreateAuthenticationTables.js';
 import { UseOpaqueAuthenticationIdentifiers1795478500000 } from '@/database/migrations/1795478500000-UseOpaqueAuthenticationIdentifiers.js';
+import { CreateFamilyPairingTables1795651200000 } from '@/database/migrations/1795651200000-CreateFamilyPairingTables.js';
 
 const authMigrations = [
     CreateAuthenticationTables1795478400000,
     UseOpaqueAuthenticationIdentifiers1795478500000,
 ];
 const familyMigrationName = 'CreateFamilyPairingTables1795651200000';
+const coSignMigrationName = 'CreateCoSignTables1795651300000';
+const familyMigrations = [
+    ...authMigrations,
+    CreateFamilyPairingTables1795651200000,
+];
 const localHosts = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 // Chỉ dùng thông tin kết nối local của runner; tạo và xóa đúng database ngẫu nhiên do ca này sở hữu.
@@ -74,8 +80,9 @@ it('P02-07 migrates an empty database and enforces active member and invitation 
                 'CreateAuthenticationTables1795478400000',
                 'UseOpaqueAuthenticationIdentifiers1795478500000',
                 familyMigrationName,
+                coSignMigrationName,
             ]);
-            // Local synchronize và migration phải cùng schema Family; chỉ xem SQL TypeORM tính, không áp dụng.
+            // Local synchronize phải khớp migration Family và Co-Sign; chỉ xem SQL TypeORM tính.
             const schemaChanges = await database.driver
                 .createSchemaBuilder()
                 .log();
@@ -83,7 +90,7 @@ it('P02-07 migrates an empty database and enforces active member and invitation 
                 schemaChanges.upQueries
                     .map(({ query }) => query)
                     .filter((query) =>
-                        /\b(?:families|family_memberships|family_invitations)\b/.test(
+                        /\b(?:families|family_memberships|family_invitations|co_sign_requests|co_sign_audit_events)\b/.test(
                             query,
                         ),
                     ),
@@ -169,10 +176,11 @@ it('P02-07 migrates an empty database and enforces active member and invitation 
     });
 });
 
-// Chạy nâng cấp từ schema auth thật rồi rollback trong DB tạm để xác nhận dữ liệu auth giữ nguyên.
-it('P02-07 upgrades an existing auth database and rolls back only the family schema', async () => {
+// Chạy nâng cấp từ auth rồi rollback Co-Sign trước Family, giữ nguyên bản ghi auth.
+it('upgrades an existing auth database and rolls back Co-Sign and Family in order', async () => {
     await withTemporaryDatabase(async (url) => {
         const authUserId = randomUUID();
+        const familyId = randomUUID();
         const readAuth = 'SELECT * FROM auth_users WHERE id = $1';
         const beforeUpgrade = await withDataSource(
             url,
@@ -190,18 +198,63 @@ it('P02-07 upgrades an existing auth database and rolls back only the family sch
             authMigrations,
         );
 
+        // Dựng snapshot Phase 02 có dữ liệu trước khi chạy riêng migration Co-Sign.
+        const familySnapshot = await withDataSource(
+            url,
+            async (database) => {
+                const migrations = await database.runMigrations();
+                expect(migrations.map(({ name }) => name)).toEqual([
+                    familyMigrationName,
+                ]);
+                await database.query(
+                    'INSERT INTO families (id, name) VALUES ($1, $2)',
+                    [familyId, 'Gia đình có sẵn'],
+                );
+                await database.query(
+                    "INSERT INTO family_memberships (id, family_id, user_id, role) VALUES ($1, $2, $3, 'PARENT')",
+                    [randomUUID(), familyId, authUserId],
+                );
+                return database.query(
+                    'SELECT * FROM family_memberships WHERE family_id = $1',
+                    [familyId],
+                );
+            },
+            familyMigrations,
+        );
+
         await withDataSource(url, async (database) => {
             const migrations = await database.runMigrations();
             expect(migrations.map(({ name }) => name)).toEqual([
-                familyMigrationName,
+                coSignMigrationName,
             ]);
             await expect(
-                database.query('SELECT count(*) FROM family_memberships'),
-            ).resolves.toEqual([{ count: '0' }]);
+                database.query(
+                    'SELECT * FROM family_memberships WHERE family_id = $1',
+                    [familyId],
+                ),
+            ).resolves.toEqual(familySnapshot);
             await expect(
                 database.query(readAuth, [authUserId]),
             ).resolves.toEqual(beforeUpgrade);
             await expect(database.runMigrations()).resolves.toEqual([]);
+
+            // Rollback Phase 03 phải gỡ hai bảng mới và giữ bảng Family cho ứng dụng Phase 02.
+            await database.undoLastMigration();
+            await expect(
+                database.query(`
+                SELECT to_regclass('co_sign_requests') AS requests,
+                    to_regclass('co_sign_audit_events') AS audit,
+                    to_regclass('families') IS NOT NULL AS family_exists
+            `),
+            ).resolves.toEqual([
+                { requests: null, audit: null, family_exists: true },
+            ]);
+            await expect(
+                database.query(
+                    'SELECT * FROM family_memberships WHERE family_id = $1',
+                    [familyId],
+                ),
+            ).resolves.toEqual(familySnapshot);
 
             await database.undoLastMigration();
             await expect(
