@@ -13,6 +13,7 @@ import { AuthUserEntity } from '@/database/entities/auth/auth-user.entity.js';
 import { RedisModule } from '@/infrastructure/redis/redis.module.js';
 import { RedisConnection } from '@/infrastructure/redis/redis.connection.js';
 import { AUTH_EMAIL_PORT } from '@/modules/auth/application/ports/auth-email.port.js';
+import { AUTH_REALTIME_ACCESS } from '@/modules/auth/application/ports/auth-realtime-access.js';
 import { EMAIL_VERIFICATION_OTP_STORE } from '@/modules/auth/application/ports/email-verification-otp.store.js';
 import { AUTH_USER_REPOSITORY } from '@/modules/auth/application/ports/auth-user.repository.js';
 import { LOGIN_ATTEMPT_LIMITER } from '@/modules/auth/application/ports/login-attempt-limiter.port.js';
@@ -139,8 +140,9 @@ import { AuthCookieOriginGuard } from '@/modules/auth/presentation/guards/auth-c
         AuthEmailVerificationHandler,
         AuthPasswordResetHandler,
         CoreJwtBearerProvider,
+        { provide: AUTH_REALTIME_ACCESS, useExisting: CoreJwtBearerProvider },
         AuthCookieOriginGuard,
     ],
-    exports: [AuthSessionService],
+    exports: [AuthSessionService, AUTH_REALTIME_ACCESS],
 })
 export class AuthModule {}
