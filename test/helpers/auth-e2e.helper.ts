@@ -16,6 +16,7 @@ import type { AuthEmailVerificationOtp } from '@/modules/auth/application/ports/
 import { RedisConnection } from '@/infrastructure/redis/redis.connection.js';
 import { AppModule } from '@/bootstrap/api/app.module.js';
 import { configureApiApp } from '@/bootstrap/api/create-api-app.js';
+import { CO_SIGN_EXPIRATION_OPTIONS } from '@/modules/co-sign/application/services/co-sign-expiration.service.js';
 
 export type CapturedAuthEmails = {
     verificationLinks: EmailVerificationLink[];
@@ -73,7 +74,10 @@ export async function createAuthE2EApplication(
 ): Promise<AuthE2EApplication> {
     const builder = Test.createTestingModule({ imports: [AppModule] })
         .overrideProvider(AUTH_EMAIL_PORT)
-        .useValue(emailCapture.port);
+        .useValue(emailCapture.port)
+        // Suite HTTP điều khiển deadline đồng bộ; suite restart tự bật vòng quét thực.
+        .overrideProvider(CO_SIGN_EXPIRATION_OPTIONS)
+        .useValue({ intervalMs: 0, batchSize: 50 });
     configure?.(builder);
     const module = await builder.compile();
     const dataSource = module.get(DataSource);

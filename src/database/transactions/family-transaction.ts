@@ -7,10 +7,11 @@ export function lockFamilyRow(
     manager: EntityManager,
     familyId: string,
     mode: 'pessimistic_read' | 'pessimistic_write' = 'pessimistic_write',
+    onLocked?: 'skip_locked',
 ): Promise<FamilyEntity | null> {
     return manager.findOne(FamilyEntity, {
         where: { id: familyId },
-        lock: { mode },
+        lock: { mode, onLocked },
     });
 }
 
