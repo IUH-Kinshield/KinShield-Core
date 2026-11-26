@@ -20,6 +20,10 @@ import {
     type CoSignRiskSource,
 } from '@/modules/co-sign/application/ports/co-sign-risk-source.js';
 import {
+    CO_SIGN_PENDING_CACHE,
+    type CoSignPendingCache,
+} from '@/modules/co-sign/application/ports/co-sign-post-commit.js';
+import {
     CO_SIGN_REPOSITORY,
     type CoSignRepository,
     type OpenCoSignResult,
@@ -53,10 +57,13 @@ export class CoSignService {
     constructor(
         @Inject(CO_SIGN_REPOSITORY) private readonly requests: CoSignRepository,
         @Inject(CO_SIGN_RISK_SOURCE) private readonly risks: CoSignRiskSource,
+        @Inject(CO_SIGN_PENDING_CACHE)
+        private readonly cache: CoSignPendingCache,
     ) {}
 
-    // Chặn đầu vào không hợp lệ trước khi tạo fingerprint. Điểm cố định theo ID đến từ cổng nội bộ.
-    create(
+    // Chặn đầu vào không hợp lệ trước khi tạo fingerprint. Điểm đến từ cổng nội bộ.
+    // Khôi phục marker Redis từ snapshot PostgreSQL, kể cả khi client retry cùng key.
+    async create(
         actor: CoSignActor,
         idempotencyKey: string | undefined,
         transfer: SimulatedTransfer,
@@ -72,22 +79,32 @@ export class CoSignService {
         const riskScore = normalizeCoSignRiskScore(
             this.risks.scoreFor(actor.familyId, transfer.transactionId),
         );
-        return this.requests.create(actor, {
+        const result = await this.requests.create(actor, {
             idempotencyKey,
             fingerprint: fingerprintTransfer(transfer),
             transfer,
             riskScore,
         });
+        const { request } = result;
+        await this.cache.reconcile([request], request.serverNow);
+        return result;
     }
 
-    // Kho giới hạn trang và phạm vi đọc theo vai trò hiện tại trong DB.
-    list(actor: CoSignActor, query: CoSignPageQuery): Promise<CoSignPage> {
-        return this.requests.list(actor, query);
+    // Đồng bộ Redis từ danh sách đã kiểm quyền, phục hồi marker pending và dọn marker của yêu cầu đã kết thúc.
+    async list(
+        actor: CoSignActor,
+        query: CoSignPageQuery,
+    ): Promise<CoSignPage> {
+        const page = await this.requests.list(actor, query);
+        await this.cache.reconcile(page.items, page.serverNow);
+        return page;
     }
 
-    // Chỉ trả snapshot theo quyền hiện tại của người gọi.
-    get(actor: CoSignActor, requestId: string): Promise<CoSignDetail> {
-        return this.requests.get(actor, requestId);
+    // Dùng trạng thái PostgreSQL để sửa cache sau gián đoạn. Mất key không ảnh hưởng kết quả đọc.
+    async get(actor: CoSignActor, requestId: string): Promise<CoSignDetail> {
+        const request = await this.requests.get(actor, requestId);
+        await this.cache.reconcile([request], request.serverNow);
+        return request;
     }
 
     // Kho bảo đảm kiểm quyền lẫn deadline trong transaction ghi audit.
