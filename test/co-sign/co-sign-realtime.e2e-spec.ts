@@ -695,7 +695,8 @@ describe('Co-Sign realtime (e2e)', () => {
         expect(b.events).toHaveLength(2);
     });
 
-    // Tạo lỗi audit thật sau khi đăng ký socket, rồi phân biệt rollback với lần commit sau đó.
+    // Tạo lỗi audit thật sau khi đăng ký socket và kiểm tra log đã lọc.
+    // Chỉ lần quyết định commit thành công mới được gửi đến hai socket.
     it('P05-07 publishes no rolled-back approval and exactly one committed decision', async () => {
         const [a, b] = await Promise.all([
             connected(parent),
@@ -717,9 +718,9 @@ describe('Co-Sign realtime (e2e)', () => {
             ADD CONSTRAINT chk_e2e_realtime_audit CHECK (event_type <> 'RESOLVED') NOT VALID`);
         try {
             await approve().expect(500);
-            expect(logger.mock.calls[0]?.[0]).toMatchObject({
-                code: '23514',
-                constraint: 'chk_e2e_realtime_audit',
+            expect(logger.mock.calls[0]?.[0]).toEqual({
+                event: 'co_sign_database_query_failed',
+                sqlState: '23514',
             });
             expect((await read(id, guardian).expect(200)).body).toMatchObject({
                 status: 'PENDING_REVIEW',

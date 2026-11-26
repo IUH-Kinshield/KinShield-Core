@@ -1,6 +1,7 @@
 // Kiểm tra HTTP, PostgreSQL và Redis thật; chỉ mail và nguồn điểm rủi ro là fixture.
 import { ConsoleLogger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { inspect } from 'node:util';
 import request, { type Test as HttpTest } from 'supertest';
 import type { QueryRunner } from 'typeorm';
 import type {
@@ -147,7 +148,7 @@ describe('Co-Sign API (e2e)', () => {
         );
     }
 
-    // Chặn một loại audit trên DB E2E và xác nhận PostgreSQL từ chối đúng ràng buộc.
+    // Chặn một loại audit trên DB E2E và kiểm tra logger chỉ giữ SQLSTATE.
     // Luôn gỡ ràng buộc lỗi trước khi thử lại luồng thật.
     async function withAuditRejection(
         event: AuditRow['event_type'],
@@ -162,9 +163,11 @@ describe('Co-Sign API (e2e)', () => {
             .mockImplementation(() => undefined);
         try {
             await run();
-            expect(logger.mock.calls[0]?.[0]).toMatchObject({
-                code: '23514',
-                constraint: 'chk_e2e_reject_cosign_audit',
+            expect(logger.mock.calls[0]?.[0]).toEqual({
+                event: expect.stringMatching(
+                    /^(co_sign|family)_database_query_failed$/,
+                ),
+                sqlState: '23514',
             });
         } finally {
             logger.mockRestore();
@@ -514,6 +517,41 @@ describe('Co-Sign API (e2e)', () => {
                 });
             });
         expect(await audit(id)).toHaveLength(2);
+    });
+
+    // PostgreSQL có thể đính kèm cả bản ghi bị từ chối trong lỗi INSERT.
+    // Kiểm tra HTTP và logger cùng lúc để ngăn nhãn người nhận đi qua cả hai đường.
+    it('omits private transfer fields from logs when PostgreSQL rejects the insert', async () => {
+        const recipientLabel = 'PRIVATE_COSIGN_FIXTURE_LABEL';
+        await context.dataSource.query(
+            `ALTER TABLE co_sign_requests ADD CONSTRAINT chk_e2e_reject_cosign_label
+                CHECK (recipient_label <> '${recipientLabel}') NOT VALID`,
+        );
+        const logger = vi
+            .spyOn(ConsoleLogger.prototype, 'error')
+            .mockImplementation(() => undefined);
+        try {
+            await open({ ...transfer(), recipientLabel })
+                .expect('Cache-Control', 'no-store')
+                .expect(500, {
+                    statusCode: 500,
+                    message: 'Internal server error',
+                });
+            expect(logger).toHaveBeenCalledTimes(1);
+            expect(logger.mock.calls[0]?.[0]).toEqual({
+                event: 'co_sign_database_query_failed',
+                sqlState: '23514',
+            });
+            expect(inspect(logger.mock.calls, { depth: 8 })).not.toContain(
+                recipientLabel,
+            );
+        } finally {
+            // Gỡ đúng ràng buộc fixture để ca kế tiếp dùng schema thật.
+            logger.mockRestore();
+            await context.dataSource.query(
+                'ALTER TABLE co_sign_requests DROP CONSTRAINT chk_e2e_reject_cosign_label',
+            );
+        }
     });
 
     // P03-06: Audit tạo lỗi phải trả lại cả request và key để client dùng cùng payload khi retry.

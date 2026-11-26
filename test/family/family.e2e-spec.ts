@@ -365,9 +365,10 @@ describe('Family pairing API (e2e)', () => {
             .mockImplementation(() => undefined);
         try {
             await accept(guardian, invite.code).expect(500);
-            expect(logger.mock.calls[0]?.[0]).toMatchObject({
-                code: '23514',
-                constraint: 'chk_e2e_reject_invite_consumption',
+            // Log giữ loại lỗi vận hành, không ghi câu SQL, tham số hay mã mời.
+            expect(logger.mock.calls[0]?.[0]).toEqual({
+                event: 'family_database_query_failed',
+                sqlState: '23514',
             });
             expect(JSON.stringify(logger.mock.calls)).not.toContain(
                 invite.code,

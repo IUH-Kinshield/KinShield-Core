@@ -1,4 +1,4 @@
-// Ánh xạ lỗi nghiệp vụ sang HTTP, chỉ trình bày snapshot đã lọc.
+// Ánh xạ lỗi Co-Sign sang HTTP và giữ dữ liệu truy vấn ngoài log ứng dụng.
 import {
     Catch,
     HttpStatus,
@@ -8,6 +8,8 @@ import {
 } from '@nestjs/common';
 import { BaseExceptionFilter, HttpAdapterHost } from '@nestjs/core';
 import type { Response } from 'express';
+import { QueryFailedError } from 'typeorm';
+import { getPostgresSqlState } from '@/database/errors/get-postgres-sql-state.js';
 import { isPostgresUnavailable } from '@/database/errors/is-postgres-unavailable.js';
 import {
     CoSignError,
@@ -27,7 +29,7 @@ const HTTP_STATUS: Record<CoSignErrorCode, HttpStatus> = {
     CO_SIGN_ALREADY_RESOLVED: HttpStatus.CONFLICT,
 };
 
-// Bao phủ lỗi kết nối ở guard và use case, dùng xử lý Nest cho lỗi khác.
+// Giữ hợp đồng lỗi HTTP cho guard và use case, lọc dữ liệu thô ở ranh giới Core API.
 @Catch()
 export class CoSignExceptionFilter extends BaseExceptionFilter {
     private readonly logger = new Logger(CoSignExceptionFilter.name);
@@ -36,8 +38,9 @@ export class CoSignExceptionFilter extends BaseExceptionFilter {
         super(adapter.httpAdapter);
     }
 
-    // Xung đột nghiệp vụ giữ payload đã lọc. Lỗi kết nối cho phép client retry với cùng dữ liệu,
-    // còn validation và guard khác giữ nguyên hợp đồng lỗi Core.
+    // Xung đột nghiệp vụ giữ snapshot đã lọc để client đồng bộ lại.
+    // Lỗi kết nối được xét trước lỗi truy vấn để vẫn báo client có thể retry.
+    // Các lỗi truy vấn còn lại giữ HTTP 500, chỉ đưa SQLSTATE vào log.
     override catch(error: unknown, host: ArgumentsHost): void {
         const response = host.switchToHttp().getResponse<Response>();
         if (error instanceof CoSignError) {
@@ -63,6 +66,21 @@ export class CoSignExceptionFilter extends BaseExceptionFilter {
                     code: 'CO_SIGN_DATABASE_UNAVAILABLE',
                     message:
                         'Co-Sign tạm thời chưa thể xác nhận kết quả. Vui lòng thử lại.',
+                });
+            return;
+        }
+        // PostgreSQL có thể đưa dữ liệu cả hàng lỗi vào detail và tham số của QueryFailedError.
+        if (error instanceof QueryFailedError) {
+            this.logger.error({
+                event: 'co_sign_database_query_failed',
+                sqlState: getPostgresSqlState(error),
+            });
+            response
+                .set('Cache-Control', 'no-store')
+                .status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .json({
+                    statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
+                    message: 'Internal server error',
                 });
             return;
         }
