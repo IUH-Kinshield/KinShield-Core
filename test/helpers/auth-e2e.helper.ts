@@ -1,5 +1,9 @@
 // Cung cấp fixture Nest API tách biệt, dùng PostgreSQL/Redis thật và bộ ghi nhận email trong bộ nhớ.
-import { Test, TestingModule } from '@nestjs/testing';
+import {
+    Test,
+    TestingModule,
+    type TestingModuleBuilder,
+} from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import type {
     EmailVerificationLink,
@@ -62,13 +66,16 @@ export function createAuthEmailCapture(): AuthEmailCapture {
 }
 
 // Biên dịch AppModule thật, chạy migration rồi áp cấu hình HTTP giống main.ts.
+// Suite có thể thêm provider fixture trước compile, còn DB, access guard và HTTP vẫn dùng cấu hình thật.
 export async function createAuthE2EApplication(
     emailCapture: AuthEmailCapture,
+    configure?: (builder: TestingModuleBuilder) => void,
 ): Promise<AuthE2EApplication> {
-    const module = await Test.createTestingModule({ imports: [AppModule] })
+    const builder = Test.createTestingModule({ imports: [AppModule] })
         .overrideProvider(AUTH_EMAIL_PORT)
-        .useValue(emailCapture.port)
-        .compile();
+        .useValue(emailCapture.port);
+    configure?.(builder);
+    const module = await builder.compile();
     const dataSource = module.get(DataSource);
     await dataSource.runMigrations({ transaction: 'all' });
 
