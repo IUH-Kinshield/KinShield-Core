@@ -15,6 +15,8 @@ import { AuthEmailTokenEntity } from '@/database/entities/auth/auth-email-token.
 import { AuthRefreshTokenEntity } from '@/database/entities/auth/auth-refresh-token.entity.js';
 import { AuthRevokedTokenFamilyEntity } from '@/database/entities/auth/auth-revoked-token-family.entity.js';
 import { AuthSessionEntity } from '@/database/entities/auth/auth-session.entity.js';
+import type { AuthRealtimeIdentity } from '@/modules/auth/application/ports/auth-realtime-access.js';
+import { findActiveRealtimeSessionIds } from '@/modules/auth/infrastructure/authentication-store/active-realtime-sessions.js';
 import { AUTH_EMAIL_TOKEN_MAX_PENDING } from './authentication-store.constants.js';
 
 // Dùng chung adapter để ba loại trạng thái auth tuân thủ cùng transaction và chính sách dọn dữ liệu.
@@ -111,6 +113,17 @@ export class TypeOrmAuthenticationStore
     async getRefreshToken(id: string): Promise<RefreshTokenRecord | undefined> {
         const record = await this.refreshTokens.findOne({ where: { id } });
         return record ? this.toRefreshTokenRecord(record) : undefined;
+    }
+
+    // Handshake dùng cùng quy tắc trạng thái phiên với lúc phát sự kiện Co-Sign.
+    async isRealtimeSessionActive(
+        identity: AuthRealtimeIdentity,
+    ): Promise<boolean> {
+        const active = await findActiveRealtimeSessionIds(
+            this.dataSource.manager,
+            [identity],
+        );
+        return active.has(identity.sessionId);
     }
 
     // Ghi token mới, đồng thời xóa các token/family đã quá hạn tuyệt đối.

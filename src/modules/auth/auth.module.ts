@@ -13,6 +13,7 @@ import { AuthUserEntity } from '@/database/entities/auth/auth-user.entity.js';
 import { RedisModule } from '@/infrastructure/redis/redis.module.js';
 import { RedisConnection } from '@/infrastructure/redis/redis.connection.js';
 import { AUTH_EMAIL_PORT } from '@/modules/auth/application/ports/auth-email.port.js';
+import { AUTH_REALTIME_ACCESS } from '@/modules/auth/application/ports/auth-realtime-access.js';
 import { EMAIL_VERIFICATION_OTP_STORE } from '@/modules/auth/application/ports/email-verification-otp.store.js';
 import { AUTH_USER_REPOSITORY } from '@/modules/auth/application/ports/auth-user.repository.js';
 import { LOGIN_ATTEMPT_LIMITER } from '@/modules/auth/application/ports/login-attempt-limiter.port.js';
@@ -33,6 +34,7 @@ import { AUTH_EMAIL_TOKEN_MAX_PENDING } from '@/modules/auth/infrastructure/auth
 import { NodemailerAuthEmailAdapter } from '@/modules/auth/infrastructure/email/nodemailer-auth-email.adapter.js';
 import { TypeOrmAuthUserRepository } from '@/modules/auth/infrastructure/repositories/typeorm-auth-user.repository.js';
 import { AuthController } from '@/modules/auth/presentation/controllers/auth.controller.js';
+import { NativeAuthController } from '@/modules/auth/presentation/controllers/native-auth.controller.js';
 import { AuthCookieOriginGuard } from '@/modules/auth/presentation/guards/auth-cookie-origin.guard.js';
 
 // Đăng ký trả access JWT trong JSON và chỉ gửi refresh token opaque qua cookie an toàn.
@@ -104,7 +106,7 @@ import { AuthCookieOriginGuard } from '@/modules/auth/presentation/guards/auth-c
             }),
         }),
     ],
-    controllers: [AuthController],
+    controllers: [AuthController, NativeAuthController],
     providers: [
         { provide: APP_GUARD, useClass: ThrottlerGuard },
         { provide: AUTH_EMAIL_TOKEN_MAX_PENDING, useValue: 100_000 },
@@ -138,8 +140,9 @@ import { AuthCookieOriginGuard } from '@/modules/auth/presentation/guards/auth-c
         AuthEmailVerificationHandler,
         AuthPasswordResetHandler,
         CoreJwtBearerProvider,
+        { provide: AUTH_REALTIME_ACCESS, useExisting: CoreJwtBearerProvider },
         AuthCookieOriginGuard,
     ],
-    exports: [AuthSessionService],
+    exports: [AuthSessionService, AUTH_REALTIME_ACCESS],
 })
 export class AuthModule {}

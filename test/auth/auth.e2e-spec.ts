@@ -940,6 +940,7 @@ describe('Auth API (e2e)', () => {
         });
     });
 
+    // Phản hồi login Web báo đúng số giây chờ khi vượt giới hạn đăng nhập.
     it('should rate-limit repeated login attempts from one IP', async () => {
         // GIVEN: Email chưa có user và Redis DB dành riêng đã được dọn.
         const email = `throttled-${randomUUID()}@example.test`;
@@ -957,9 +958,10 @@ describe('Auth API (e2e)', () => {
             .post(`${AUTH_PATH}/login`)
             .set('Origin', API_ORIGIN)
             .send(body)
-            .expect(429);
+            .expect(429)
+            .expect('Retry-After', '60');
 
-        // THEN: Distributed throttler chặn request tiếp theo.
+        // THEN: Distributed throttler chặn request tiếp theo và trả thời gian chờ theo giây.
         expect(response.body.statusCode).toBe(429);
     });
 });

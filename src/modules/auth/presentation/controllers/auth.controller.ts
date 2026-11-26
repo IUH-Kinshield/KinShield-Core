@@ -32,8 +32,6 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import type { AuthUser } from '@/modules/auth/application/types/auth-user.type.js';
-import type { AuthWorkflowResult } from '@/modules/auth/application/types/auth-workflow.type.js';
-import type { TokenPair } from '@nestjs/authentication';
 import { AuthWorkflowService } from '@/modules/auth/application/services/workflows/auth-workflow.service.js';
 import { AuthSessionService } from '@/modules/auth/application/services/sessions/auth-session.service.js';
 import { AuthCookieOriginGuard } from '@/modules/auth/presentation/guards/auth-cookie-origin.guard.js';
@@ -53,6 +51,11 @@ import { AuthUserResponseDto } from '@/modules/auth/presentation/dto/responses/a
 import { AccessTokenResponseDto } from '@/modules/auth/presentation/dto/responses/access-token-response.dto.js';
 import { AcceptedMessageResponseDto } from '@/modules/auth/presentation/dto/responses/accepted-message-response.dto.js';
 import { EmailVerifiedResponseDto } from '@/modules/auth/presentation/dto/responses/email-verified-response.dto.js';
+import {
+    toAccessTokenResponse,
+    toAuthSessionResponse,
+    toAuthUserResponse,
+} from '@/modules/auth/presentation/mappers/auth-response.mapper.js';
 
 // Auth mặc định bảo vệ route; từng điểm vào công khai được đánh dấu riêng.
 @ApiTags('Authentication')
@@ -80,7 +83,7 @@ export class AuthController {
     ): Promise<AuthSessionResponseDto> {
         const result = await this.workflow.register(body);
         this.setRefreshCookie(response, result.tokens.refreshToken);
-        return this.toSessionResponse(result);
+        return toAuthSessionResponse(result);
     }
 
     // Chỉ phát credential sau khi password đúng và tài khoản đang hoạt động.
@@ -101,7 +104,7 @@ export class AuthController {
     ): Promise<AuthSessionResponseDto> {
         const result = await this.workflow.login(body.email, body.password);
         this.setRefreshCookie(response, result.tokens.refreshToken);
-        return this.toSessionResponse(result);
+        return toAuthSessionResponse(result);
     }
 
     // Xoay refresh token dùng một lần từ cookie HttpOnly và từ chối family bị phát lại.
@@ -129,7 +132,7 @@ export class AuthController {
 
         const tokens = await this.sessions.refresh(refreshToken);
         this.setRefreshCookie(response, tokens.refreshToken);
-        return this.toAccessTokenResponse(tokens);
+        return toAccessTokenResponse(tokens);
     }
 
     // Thu hồi family của thiết bị được gửi lên; thiếu cookie vẫn trả kết quả đăng xuất giống nhau.
@@ -161,7 +164,7 @@ export class AuthController {
         description: 'Thiếu hoặc access token không hợp lệ.',
     })
     me(@CurrentUser() user: AuthUser): AuthUserResponseDto {
-        return this.toUserResponse(user);
+        return toAuthUserResponse(user);
     }
 
     // Chỉ nhận mã qua POST; mã sai, hết hạn, bị khóa và email lạ cùng một lỗi công khai.
@@ -264,7 +267,7 @@ export class AuthController {
             body.newPassword,
         );
         this.setRefreshCookie(response, result.tokens.refreshToken);
-        return this.toSessionResponse(result);
+        return toAuthSessionResponse(result);
     }
 
     // Tăng auth version để chặn access token cũ và thu hồi mọi refresh family đã lưu.
@@ -300,40 +303,5 @@ export class AuthController {
             sameSite: 'lax',
             path: AUTH_REFRESH_COOKIE_PATH,
         });
-    }
-
-    // Chỉ trả các trường user đã công bố; status nội bộ và auth version không rời khỏi API.
-    private toUserResponse(user: AuthUser): AuthUserResponseDto {
-        return {
-            id: user.id,
-            email: user.email,
-            displayName: user.displayName,
-            emailVerified: user.emailVerified,
-            createdAt: user.createdAt.toISOString(),
-        };
-    }
-
-    // Chỉ chọn access token và thời hạn; refresh credential không được đưa vào JSON.
-    private toAccessTokenResponse(
-        tokens: Pick<TokenPair, 'accessToken' | 'expiresIn'>,
-    ): AccessTokenResponseDto {
-        return {
-            accessToken: tokens.accessToken,
-            tokenType: 'Bearer',
-            expiresIn: tokens.expiresIn,
-        };
-    }
-
-    // Dùng cùng một response công khai cho đăng ký, đăng nhập và đổi mật khẩu.
-    private toSessionResponse(
-        result: AuthWorkflowResult,
-    ): AuthSessionResponseDto {
-        const accessToken = this.toAccessTokenResponse(result.tokens);
-        return {
-            accessToken: accessToken.accessToken,
-            tokenType: accessToken.tokenType,
-            expiresIn: accessToken.expiresIn,
-            user: this.toUserResponse(result.user),
-        };
     }
 }
