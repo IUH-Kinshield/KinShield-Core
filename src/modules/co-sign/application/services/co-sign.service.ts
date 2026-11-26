@@ -21,6 +21,7 @@ import {
 } from '@/modules/co-sign/application/ports/co-sign-risk-source.js';
 import {
     CO_SIGN_PENDING_CACHE,
+    toCoSignUpdate,
     type CoSignPendingCache,
 } from '@/modules/co-sign/application/ports/co-sign-post-commit.js';
 import {
@@ -28,6 +29,7 @@ import {
     type CoSignRepository,
     type OpenCoSignResult,
 } from '@/modules/co-sign/application/ports/co-sign.repository.js';
+import { CoSignPostCommitService } from '@/modules/co-sign/application/services/co-sign-post-commit.service.js';
 
 // Fingerprint theo thứ tự cố định để so retry của cùng giao dịch, không phụ thuộc snapshot server.
 function fingerprintTransfer(transfer: SimulatedTransfer): string {
@@ -59,10 +61,11 @@ export class CoSignService {
         @Inject(CO_SIGN_RISK_SOURCE) private readonly risks: CoSignRiskSource,
         @Inject(CO_SIGN_PENDING_CACHE)
         private readonly cache: CoSignPendingCache,
+        private readonly postCommit: CoSignPostCommitService,
     ) {}
 
     // Chặn đầu vào không hợp lệ trước khi tạo fingerprint. Điểm đến từ cổng nội bộ.
-    // Khôi phục marker Redis từ snapshot PostgreSQL, kể cả khi client retry cùng key.
+    // Chỉ lượt tạo thật mới phát thông báo; retry cùng key có thể khôi phục marker pending bị mất.
     async create(
         actor: CoSignActor,
         idempotencyKey: string | undefined,
@@ -87,6 +90,11 @@ export class CoSignService {
         });
         const { request } = result;
         await this.cache.reconcile([request], request.serverNow);
+        if (result.created) {
+            await this.postCommit.publish([
+                toCoSignUpdate(request, request.serverNow),
+            ]);
+        }
         return result;
     }
 
@@ -107,12 +115,22 @@ export class CoSignService {
         return request;
     }
 
-    // Kho bảo đảm kiểm quyền lẫn deadline trong transaction ghi audit.
-    decide(
+    // Ghi trạng thái cùng audit rồi phát thông báo cho thay đổi thật, kể cả EXPIRED trả 409.
+    async decide(
         actor: CoSignActor,
         requestId: string,
         action: CoSignAction,
     ): Promise<CoSignDetail> {
-        return this.requests.decide(actor, requestId, action);
+        const { request, changed, conflict } = await this.requests.decide(
+            actor,
+            requestId,
+            action,
+        );
+        if (changed)
+            await this.postCommit.publish([
+                toCoSignUpdate(request, request.serverNow),
+            ]);
+        if (conflict) throw new CoSignError(conflict, request);
+        return request;
     }
 }

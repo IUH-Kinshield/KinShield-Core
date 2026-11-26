@@ -3,6 +3,7 @@ import type { EntityManager } from 'typeorm';
 import { CoSignAuditEventEntity } from '@/database/entities/co-sign/co-sign-audit-event.entity.js';
 import { CoSignRequestEntity } from '@/database/entities/co-sign/co-sign-request.entity.js';
 import type { CoSignResolution } from '@/modules/co-sign/application/co-sign.types.js';
+import type { CoSignUpdate } from '@/modules/co-sign/application/ports/co-sign-post-commit.js';
 
 // Chỉ chuyển một request đang chờ. Nếu audit lỗi, transaction bên gọi rollback cả cập nhật.
 export async function finalizeCoSignRequest(
@@ -10,7 +11,7 @@ export async function finalizeCoSignRequest(
     request: CoSignRequestEntity,
     status: CoSignResolution,
     now: Date,
-    actorUserId: string,
+    actorUserId: string | null,
 ): Promise<CoSignRequestEntity> {
     const transition = {
         status,
@@ -48,8 +49,10 @@ export async function cancelCoSignRequestsForRevokedGuardian(
     membershipId: string,
     actorUserId: string,
     now: Date,
-): Promise<void> {
-    await manager.query(
+): Promise<CoSignUpdate[]> {
+    const changed = await manager.query<
+        { requestId: string; version: number }[]
+    >(
         `WITH cancelled AS (
             UPDATE co_sign_requests
             SET status = 'CANCELLED', version = version + 1,
@@ -57,11 +60,21 @@ export async function cancelCoSignRequestsForRevokedGuardian(
             WHERE family_id = $1 AND guardian_membership_id = $2
                 AND status = 'PENDING_REVIEW' AND expires_at > $4
             RETURNING id, version
+        ), audited AS (
+            INSERT INTO co_sign_audit_events
+                (request_id, request_version, event_type, previous_status, status, actor_user_id, occurred_at)
+            SELECT id, version, 'RESOLVED', 'PENDING_REVIEW', 'CANCELLED', $3, $4
+            FROM cancelled
+            RETURNING request_id AS "requestId", request_version AS version
         )
-        INSERT INTO co_sign_audit_events
-            (request_id, request_version, event_type, previous_status, status, actor_user_id, occurred_at)
-        SELECT id, version, 'RESOLVED', 'PENDING_REVIEW', 'CANCELLED', $3, $4
-        FROM cancelled`,
+        SELECT "requestId", version FROM audited`,
         [familyId, membershipId, actorUserId, now],
     );
+    return changed.map(({ requestId, version }) => ({
+        requestId,
+        familyId,
+        version,
+        status: 'CANCELLED',
+        occurredAt: now,
+    }));
 }

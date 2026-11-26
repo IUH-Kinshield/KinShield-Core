@@ -1,4 +1,5 @@
 // Port cho các thao tác gia đình. Adapter phải đọc quyền và cập nhật dưới cùng transaction khi ghi.
+import type { CoSignUpdate } from '@/modules/co-sign/application/ports/co-sign-post-commit.js';
 import type {
     FamilyInvitationInfo,
     FamilySnapshot,
@@ -24,7 +25,7 @@ export type FamilyRepository = {
         familyId: string,
         userId: string,
         membershipId: string,
-    ): Promise<void>;
+    ): Promise<CoSignUpdate[]>;
     updateThreshold(
         familyId: string,
         userId: string,

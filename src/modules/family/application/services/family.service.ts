@@ -1,6 +1,7 @@
 // Điều phối use case ghép cặp. Mã thô chỉ tồn tại khi phát và khi nhận yêu cầu chấp nhận.
 import { Inject, Injectable } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
+import { CoSignPostCommitService } from '@/modules/co-sign/application/services/co-sign-post-commit.service.js';
 import { FamilyError } from '@/modules/family/application/errors/family.error.js';
 import { isValidFamilyThresholdVnd } from '@/modules/family/application/family-rules.js';
 import type {
@@ -22,6 +23,8 @@ function hashInvitationCode(code: string): string {
 export class FamilyService {
     constructor(
         @Inject(FAMILY_REPOSITORY) private readonly families: FamilyRepository,
+        @Inject(CoSignPostCommitService)
+        private readonly postCommit: Pick<CoSignPostCommitService, 'publish'>,
     ) {}
 
     // Tạo gia đình cùng thành viên PARENT từ người gọi đã xác thực.
@@ -62,13 +65,18 @@ export class FamilyService {
         return this.families.revokeInvitation(familyId, userId, invitationId);
     }
 
-    // Thu hồi vai trò GUARDIAN mà vẫn giữ dấu vết membership cũ.
-    revokeGuardian(
+    // Thu hồi GUARDIAN, rồi phát các yêu cầu được hủy sau khi membership và audit đã commit.
+    async revokeGuardian(
         familyId: string,
         userId: string,
         membershipId: string,
     ): Promise<void> {
-        return this.families.revokeGuardian(familyId, userId, membershipId);
+        const updates = await this.families.revokeGuardian(
+            familyId,
+            userId,
+            membershipId,
+        );
+        await this.postCommit.publish(updates);
     }
 
     // Bảo vệ ngưỡng ở cả nơi gọi nội bộ, rồi thực thi quyền trong transaction của adapter.

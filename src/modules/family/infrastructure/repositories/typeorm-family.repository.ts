@@ -10,6 +10,7 @@ import {
     readDatabaseNow,
 } from '@/database/transactions/family-transaction.js';
 import { cancelCoSignRequestsForRevokedGuardian } from '@/modules/co-sign/infrastructure/persistence/co-sign-transitions.js';
+import type { CoSignUpdate } from '@/modules/co-sign/application/ports/co-sign-post-commit.js';
 import { FamilyError } from '@/modules/family/application/errors/family.error.js';
 import { FAMILY_INVITATION_TTL_MS } from '@/modules/family/application/family-rules.js';
 import type {
@@ -223,12 +224,12 @@ export class TypeOrmFamilyRepository implements FamilyRepository {
 
     // Thu hồi đúng membership GUARDIAN và hủy các yêu cầu đang chờ người đó trong cùng transaction.
     // Khóa family rồi khóa membership; lấy giờ sau cả hai để thời gian chờ không biến EXPIRED thành CANCELLED.
-    // JWT của người đó vẫn xác thực tài khoản riêng, còn quyền family chấm dứt khi transaction commit.
+    // Sau commit, trả danh sách yêu cầu bị hủy để use case phát thông báo độc lập.
     revokeGuardian(
         familyId: string,
         userId: string,
         membershipId: string,
-    ): Promise<void> {
+    ): Promise<CoSignUpdate[]> {
         return this.dataSource.transaction(async (manager) => {
             await this.lockFamily(manager, familyId);
             await this.requireParent(manager, familyId, userId);
@@ -237,13 +238,13 @@ export class TypeOrmFamilyRepository implements FamilyRepository {
                 lock: { mode: 'pessimistic_write' },
             });
             if (!guardian) throw new FamilyError('FAMILY_MEMBER_NOT_FOUND');
-            if (guardian.revokedAt) return;
+            if (guardian.revokedAt) return [];
 
             const now = await readDatabaseNow(manager);
             await manager.update(FamilyMembershipEntity, guardian.id, {
                 revokedAt: now,
             });
-            await cancelCoSignRequestsForRevokedGuardian(
+            return cancelCoSignRequestsForRevokedGuardian(
                 manager,
                 familyId,
                 guardian.id,

@@ -24,16 +24,12 @@ import type {
 } from '@/modules/co-sign/application/co-sign.types.js';
 import type {
     CoSignRepository,
+    DecideCoSignResult,
     OpenCoSignRequest,
     OpenCoSignResult,
 } from '@/modules/co-sign/application/ports/co-sign.repository.js';
 import { finalizeCoSignRequest } from '@/modules/co-sign/infrastructure/persistence/co-sign-transitions.js';
 import { toCoSignView } from '@/modules/co-sign/infrastructure/persistence/co-sign-view.js';
-
-type DecisionTransactionResult = {
-    request: CoSignDetail;
-    conflict?: 'CO_SIGN_ALREADY_RESOLVED' | 'CO_SIGN_EXPIRED';
-};
 
 // Dùng assignment ID để một GUARDIAN được mời lại không nhận quyền trên các yêu cầu cũ.
 function visibleRequests(member: FamilyMembershipEntity) {
@@ -211,64 +207,61 @@ export class TypeOrmCoSignRepository implements CoSignRepository {
     }
 
     // Khi quyết định, xác nhận membership hiện tại sau khóa family và khóa đúng request thấy được.
-    // Giờ quyết định lấy sau cả hai khóa. Hết hạn được ghi cùng audit rồi mới trả lỗi HTTP,
-    // để transaction không rollback trạng thái EXPIRED vì cố ý trả 409.
-    async decide(
+    // Giờ quyết định lấy sau cả hai khóa. Trả dấu thay đổi và xung đột sau commit để use case
+    // có thể phát EXPIRED trước khi HTTP trả 409, mà không rollback audit.
+    decide(
         actor: CoSignActor,
         requestId: string,
         action: CoSignAction,
-    ): Promise<CoSignDetail> {
-        const result =
-            await this.database.transaction<DecisionTransactionResult>(
-                'READ COMMITTED',
-                async (manager) => {
-                    if (!(await lockFamilyRow(manager, actor.familyId)))
-                        throw new CoSignError('CO_SIGN_NOT_FOUND');
-                    const member = await this.requireMember(manager, actor);
-                    const record = await manager.findOne(CoSignRequestEntity, {
-                        where: { ...visibleRequests(member), id: requestId },
-                        lock: { mode: 'pessimistic_write' },
-                    });
-                    if (!record) throw new CoSignError('CO_SIGN_NOT_FOUND');
+    ): Promise<DecideCoSignResult> {
+        return this.database.transaction<DecideCoSignResult>(
+            'READ COMMITTED',
+            async (manager) => {
+                if (!(await lockFamilyRow(manager, actor.familyId)))
+                    throw new CoSignError('CO_SIGN_NOT_FOUND');
+                const member = await this.requireMember(manager, actor);
+                const record = await manager.findOne(CoSignRequestEntity, {
+                    where: { ...visibleRequests(member), id: requestId },
+                    lock: { mode: 'pessimistic_write' },
+                });
+                if (!record) throw new CoSignError('CO_SIGN_NOT_FOUND');
 
-                    // PARENT chỉ được hủy; người xác minh chỉ cho qua hoặc chặn đúng assignment.
-                    if ((member.role === 'PARENT') !== (action === 'CANCEL'))
-                        throw new CoSignError('CO_SIGN_FORBIDDEN');
-                    const serverNow = await readDatabaseNow(manager);
-                    const decision = resolveCoSignDecision(
-                        record.status,
-                        record.expiresAt,
+                // PARENT chỉ được hủy; người xác minh chỉ cho qua hoặc chặn đúng assignment.
+                if ((member.role === 'PARENT') !== (action === 'CANCEL'))
+                    throw new CoSignError('CO_SIGN_FORBIDDEN');
+                const serverNow = await readDatabaseNow(manager);
+                const decision = resolveCoSignDecision(
+                    record.status,
+                    record.expiresAt,
+                    serverNow,
+                    action,
+                );
+
+                const changed = decision.kind === 'transition';
+                if (changed)
+                    await finalizeCoSignRequest(
+                        manager,
+                        record,
+                        decision.status,
                         serverNow,
-                        action,
+                        actor.userId,
                     );
 
-                    if (decision.kind === 'transition')
-                        await finalizeCoSignRequest(
-                            manager,
-                            record,
-                            decision.status,
-                            serverNow,
-                            actor.userId,
-                        );
-
-                    const request = {
-                        ...toCoSignView(record, member.role, serverNow),
-                        serverNow,
+                const request = {
+                    ...toCoSignView(record, member.role, serverNow),
+                    serverNow,
+                };
+                if (request.status === 'EXPIRED')
+                    return { request, changed, conflict: 'CO_SIGN_EXPIRED' };
+                if (decision.kind === 'already-resolved')
+                    return {
+                        request,
+                        changed,
+                        conflict: 'CO_SIGN_ALREADY_RESOLVED',
                     };
-                    if (request.status === 'EXPIRED')
-                        return { request, conflict: 'CO_SIGN_EXPIRED' };
-                    if (decision.kind === 'already-resolved')
-                        return {
-                            request,
-                            conflict: 'CO_SIGN_ALREADY_RESOLVED',
-                        };
-                    return { request };
-                },
-            );
-
-        if (result.conflict)
-            throw new CoSignError(result.conflict, result.request);
-        return result.request;
+                return { request, changed };
+            },
+        );
     }
 
     // Khóa chia sẻ cho phép nhiều GET cùng lúc và chờ transaction ghi hoàn tất.

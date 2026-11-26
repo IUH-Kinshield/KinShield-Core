@@ -18,6 +18,11 @@ export type OpenCoSignRequest = {
 };
 
 export type OpenCoSignResult = { created: boolean; request: CoSignDetail };
+export type DecideCoSignResult = {
+    request: CoSignDetail;
+    changed: boolean;
+    conflict?: 'CO_SIGN_ALREADY_RESOLVED' | 'CO_SIGN_EXPIRED';
+};
 
 export type CoSignRepository = {
     create(
@@ -30,5 +35,5 @@ export type CoSignRepository = {
         actor: CoSignActor,
         requestId: string,
         action: CoSignAction,
-    ): Promise<CoSignDetail>;
+    ): Promise<DecideCoSignResult>;
 };
