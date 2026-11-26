@@ -9,6 +9,7 @@ import {
     lockFamilyRow,
     readDatabaseNow,
 } from '@/database/transactions/family-transaction.js';
+import { findActiveRealtimeSessionIds } from '@/modules/auth/infrastructure/authentication-store/active-realtime-sessions.js';
 import { CoSignError } from '@/modules/co-sign/application/co-sign.error.js';
 import { coSignRiskScoreAt } from '@/modules/co-sign/application/co-sign-risk.js';
 import {
@@ -19,6 +20,7 @@ import {
 import type {
     CoSignAction,
     CoSignActor,
+    CoSignDecisionActor,
     CoSignDetail,
     CoSignPage,
     CoSignPageQuery,
@@ -210,11 +212,12 @@ export class TypeOrmCoSignRepository implements CoSignRepository {
         });
     }
 
-    // Khi quyết định, xác nhận membership hiện tại sau khóa family và khóa đúng request thấy được.
-    // Giờ quyết định lấy sau cả hai khóa. Trả dấu thay đổi và xung đột sau commit để use case
+    // Khi quyết định, xác nhận membership dưới khóa family rồi khóa request thấy được.
+    // Đọc hiệu lực phiên và giờ quyết định sau cả hai khóa để thấy logout trong lúc chờ.
+    // Trả kết quả và xung đột sau commit để use case
     // có thể phát EXPIRED trước khi HTTP trả 409, mà không rollback audit.
     decide(
-        actor: CoSignActor,
+        actor: CoSignDecisionActor,
         requestId: string,
         action: CoSignAction,
     ): Promise<DecideCoSignResult> {
@@ -233,7 +236,18 @@ export class TypeOrmCoSignRepository implements CoSignRepository {
                 // PARENT chỉ được hủy; người xác minh chỉ cho qua hoặc chặn đúng assignment.
                 if ((member.role === 'PARENT') !== (action === 'CANCEL'))
                     throw new CoSignError('CO_SIGN_FORBIDDEN');
+                // Cùng kiểm tra refresh family với Socket.IO nhưng đọc bằng transaction ghi quyết định.
+                const activeSessions = await findActiveRealtimeSessionIds(
+                    manager,
+                    [actor],
+                );
                 const serverNow = await readDatabaseNow(manager);
+                if (
+                    !activeSessions.has(actor.sessionId) ||
+                    actor.expiresAtMs <= serverNow.getTime()
+                )
+                    throw new CoSignError('CO_SIGN_SESSION_INACTIVE');
+
                 const decision = resolveCoSignDecision(
                     record.status,
                     record.expiresAt,

@@ -1,4 +1,6 @@
 // Hợp đồng nghiệp vụ dùng chung giữa Core API, luật Co-Sign và adapter dữ liệu.
+import type { AuthRealtimeIdentity } from '@/modules/auth/application/ports/auth-realtime-access.js';
+
 export const CO_SIGN_STATUSES = [
     'NOT_REQUIRED',
     'PENDING_REVIEW',
@@ -31,6 +33,7 @@ export type CreateCoSignInput = SimulatedTransfer & {
 };
 
 export type CoSignActor = { familyId: string; userId: string };
+export type CoSignDecisionActor = CoSignActor & AuthRealtimeIdentity;
 
 export type CoSignView = {
     id: string;

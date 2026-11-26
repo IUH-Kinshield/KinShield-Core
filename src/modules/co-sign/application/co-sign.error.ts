@@ -7,6 +7,7 @@ const ERROR_MESSAGES = {
     CO_SIGN_INVALID_IDEMPOTENCY_KEY: 'Cần Idempotency-Key hợp lệ.',
     CO_SIGN_INVALID_CURSOR: 'Con trỏ phân trang không hợp lệ.',
     CO_SIGN_NOT_FOUND: 'Không tìm thấy yêu cầu Co-Sign.',
+    CO_SIGN_SESSION_INACTIVE: 'Phiên xác thực Co-Sign đã hết hiệu lực.',
     CO_SIGN_FORBIDDEN: 'Bạn không có quyền thực hiện thao tác này.',
     CO_SIGN_IDEMPOTENCY_CONFLICT:
         'Idempotency-Key đã được dùng cho dữ liệu khác.',

@@ -24,12 +24,19 @@ import { createCoSignRiskFixture } from './co-sign-risk.fixture.js';
 const DATABASE = 'kinshield_core_auth_e2e';
 const localHosts = new Set(['localhost', '127.0.0.1', '[::1]']);
 const families = '/api/families';
+const nativeAuth = '/api/auth/native';
+const password = 'Synthetic Co-Sign passphrase 71';
 const lockTables = {
     family: 'families',
     request: 'co_sign_requests',
     membership: 'family_memberships',
 } as const;
-type Account = { id: string; token: string };
+type Account = {
+    id: string;
+    email: string;
+    token: string;
+    refreshToken: string;
+};
 type AuditRow = {
     request_version: number;
     event_type: 'CREATED' | 'RESOLVED';
@@ -78,15 +85,42 @@ describe('Co-Sign API (e2e)', () => {
 
     // Dùng đúng đăng ký qua Auth Core, với mail fixture để không gửi thư ra ngoài.
     async function register(name: string): Promise<Account> {
+        const email = `cosign-${randomUUID()}@example.test`;
         const { body } = await api
-            .post('/api/auth/native/register')
+            .post(`${nativeAuth}/register`)
             .send({
-                email: `cosign-${randomUUID()}@example.test`,
+                email,
                 displayName: name,
-                password: 'Synthetic Co-Sign passphrase 71',
+                password,
             })
             .expect(201);
-        return { id: body.user.id, token: body.accessToken };
+        return {
+            id: body.user.id,
+            email,
+            token: body.accessToken,
+            refreshToken: body.refreshToken,
+        };
+    }
+
+    // Mở refresh family độc lập để kiểm tra thu hồi theo phiên của cùng một user.
+    async function signInAgain(account: Account): Promise<Account> {
+        const { body } = await api
+            .post(`${nativeAuth}/login`)
+            .send({ email: account.email, password })
+            .expect(200);
+        return {
+            ...account,
+            token: body.accessToken,
+            refreshToken: body.refreshToken,
+        };
+    }
+
+    // Dùng API logout thật để quyền phiên thay đổi giống thao tác trên Mobile.
+    function signOut(account: Account): HttpTest {
+        return api
+            .post(`${nativeAuth}/logout`)
+            .send({ refreshToken: account.refreshToken })
+            .expect(204);
     }
 
     // Tạo gia đình qua HTTP để role PARENT và threshold đến từ Phase 02 thật.
@@ -517,6 +551,86 @@ describe('Co-Sign API (e2e)', () => {
                 });
             });
         expect(await audit(id)).toHaveLength(2);
+    });
+
+    // Khi JWT còn thời hạn, quyền quyết định vẫn phải mất sau logout của phiên đó.
+    // Phiên khác của cùng Guardian vẫn quyết định được và chỉ ghi một audit cuối.
+    it('isolates Co-Sign decisions between active and signed-out sessions', async () => {
+        // GIVEN: Hai thiết bị của B có refresh family độc lập và một yêu cầu đang chờ.
+        const otherSession = await signInAgain(guardian);
+        const { body: review } = await open(transfer()).expect(201);
+        await signOut(guardian);
+
+        // WHEN: Phiên đã logout vẫn gửi quyết định với JWT còn thời hạn.
+        const denied = await decide(review.id, 'APPROVE', guardian).expect(401);
+
+        // THEN: Chưa có quyết định, còn phiên đang đăng nhập duyệt đúng một lần.
+        expect(denied.body).toMatchObject({ code: 'CO_SIGN_SESSION_INACTIVE' });
+        expect(denied.body).not.toHaveProperty('current');
+        expect(await audit(review.id)).toMatchObject([
+            { event_type: 'CREATED' },
+        ]);
+        await decide(review.id, 'APPROVE', otherSession).expect(200);
+        expect(await audit(review.id)).toMatchObject([
+            { event_type: 'CREATED' },
+            {
+                event_type: 'RESOLVED',
+                status: 'APPROVED',
+                actor_user_id: guardian.id,
+            },
+        ]);
+    });
+
+    // API phải kiểm tra phiên sau khi lấy khóa, vì lệnh đang đợi có thể đã qua xác thực HTTP.
+    it('rechecks a signed-out session after waiting for the PostgreSQL request lock', async () => {
+        // GIVEN: Connection test giữ đúng bản ghi yêu cầu đang chờ.
+        const { body: review } = await open(transfer()).expect(201);
+
+        // WHEN: Lệnh chặn đã thực sự chờ khóa trước khi logout commit.
+        const result = await withDatabaseLock(
+            'SELECT id FROM co_sign_requests WHERE id = $1 FOR UPDATE',
+            [review.id],
+            async (holder, pid) => {
+                const pending = startHttp(decide(review.id, 'BLOCK', guardian));
+                await waitForBlockedBackend([pid]);
+                await signOut(guardian);
+                await holder.commitTransaction();
+                return pending;
+            },
+        );
+
+        // THEN: Lệnh bị từ chối và lần đọc sau đó vẫn dùng deadline ban đầu.
+        expect(result.status).toBe(401);
+        expect(result.body).toMatchObject({ code: 'CO_SIGN_SESSION_INACTIVE' });
+        expect(result.body).not.toHaveProperty('current');
+        expect((await read(review.id).expect(200)).body).toMatchObject({
+            status: 'PENDING_REVIEW',
+            expiresAt: review.expiresAt,
+            version: 1,
+        });
+        expect(await audit(review.id)).toHaveLength(1);
+    });
+
+    // Thu hồi phiên của Parent áp dụng cả với thao tác hủy và giữ nguyên quyền của Guardian.
+    it('rejects cancellation from a signed-out parent and preserves the guardian decision', async () => {
+        // GIVEN: Giao dịch thuộc Parent đã logout, B còn phiên hợp lệ.
+        const { body: review } = await open(transfer()).expect(201);
+        await signOut(parent);
+
+        // WHEN: Parent gửi hủy từ phiên đã kết thúc.
+        const denied = await decide(review.id, 'CANCEL', parent).expect(401);
+
+        // THEN: Guardian còn đủ quyền chặn và chỉ lần chặn được lưu audit kết thúc.
+        expect(denied.body).toMatchObject({ code: 'CO_SIGN_SESSION_INACTIVE' });
+        await decide(review.id, 'BLOCK').expect(200);
+        expect(await audit(review.id)).toMatchObject([
+            { event_type: 'CREATED' },
+            {
+                event_type: 'RESOLVED',
+                status: 'BLOCKED',
+                actor_user_id: guardian.id,
+            },
+        ]);
     });
 
     // PostgreSQL có thể đính kèm cả bản ghi bị từ chối trong lỗi INSERT.
@@ -1018,6 +1132,9 @@ describe('Co-Sign API (e2e)', () => {
         );
         expect(decision.responses['409'].description).toContain(
             'CO_SIGN_EXPIRED',
+        );
+        expect(decision.responses['401'].description).toContain(
+            'CO_SIGN_SESSION_INACTIVE',
         );
         expect(body.paths[base].get.responses).toHaveProperty('200');
         expect(body.paths[`${base}/{requestId}`].get.responses).toHaveProperty(

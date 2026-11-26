@@ -2,6 +2,7 @@
 import type {
     CoSignAction,
     CoSignActor,
+    CoSignDecisionActor,
     CoSignDetail,
     CoSignPage,
     CoSignPageQuery,
@@ -34,7 +35,7 @@ export type CoSignRepository = {
     list(actor: CoSignActor, pagination: CoSignPageQuery): Promise<CoSignPage>;
     get(actor: CoSignActor, requestId: string): Promise<CoSignDetail>;
     decide(
-        actor: CoSignActor,
+        actor: CoSignDecisionActor,
         requestId: string,
         action: CoSignAction,
     ): Promise<DecideCoSignResult>;

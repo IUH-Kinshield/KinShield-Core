@@ -14,7 +14,7 @@ import {
     Res,
     UseFilters,
 } from '@nestjs/common';
-import { CurrentUser } from '@nestjs/authentication';
+import { CurrentSession, CurrentUser } from '@nestjs/authentication';
 import {
     ApiBadRequestResponse,
     ApiBearerAuth,
@@ -30,7 +30,9 @@ import {
     ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import type { Response } from 'express';
+import { readAuthSessionIdentity } from '@/modules/auth/application/services/sessions/read-auth-session-identity.js';
 import type { AuthUser } from '@/modules/auth/application/types/auth-user.type.js';
+import { CoSignError } from '@/modules/co-sign/application/co-sign.error.js';
 import { CoSignService } from '@/modules/co-sign/application/services/co-sign.service.js';
 import { CreateCoSignDto } from '@/modules/co-sign/presentation/dto/requests/create-co-sign.dto.js';
 import { DecideCoSignDto } from '@/modules/co-sign/presentation/dto/requests/decide-co-sign.dto.js';
@@ -136,11 +138,16 @@ export class CoSignController {
         return this.coSign.get({ familyId, userId: user.id }, requestId);
     }
 
-    // Lặp thao tác đã thành công trả kết quả cũ; thao tác khác trả xung đột đã lọc theo role.
+    // Chỉ đọc định danh phiên từ claim JWT đã xác minh, không lấy từ nội dung request.
+    // Kho kiểm tra phiên và membership trước khi ghi mới hoặc trả kết quả của lần gửi lại.
     @Put(':requestId/decision')
     @Header('Cache-Control', 'no-store')
     @ApiOperation({ summary: 'Cho qua, chặn hoặc hủy yêu cầu Co-Sign' })
     @ApiOkResponse({ type: CoSignDetailDto })
+    @ApiUnauthorizedResponse({
+        description:
+            'Access JWT không hợp lệ hoặc phiên không còn hiệu lực (CO_SIGN_SESSION_INACTIVE).',
+    })
     @ApiForbiddenResponse({
         type: CoSignErrorDto,
         description: 'Role không được dùng quyết định này.',
@@ -152,12 +159,15 @@ export class CoSignController {
     })
     decide(
         @CurrentUser() user: AuthUser,
+        @CurrentSession() claims: Record<string, unknown> | null,
         @Param('familyId', ParseUUIDPipe) familyId: string,
         @Param('requestId', ParseUUIDPipe) requestId: string,
         @Body() body: DecideCoSignDto,
     ): Promise<CoSignDetailDto> {
+        const identity = readAuthSessionIdentity(user, claims);
+        if (!identity) throw new CoSignError('CO_SIGN_SESSION_INACTIVE');
         return this.coSign.decide(
-            { familyId, userId: user.id },
+            { familyId, ...identity },
             requestId,
             body.action,
         );

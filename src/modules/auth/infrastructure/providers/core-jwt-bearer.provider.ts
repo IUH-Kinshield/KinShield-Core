@@ -7,13 +7,13 @@ import {
 } from '@nestjs/authentication';
 import type { JwtClaims } from '@nestjs/authentication';
 import { ExecutionContextHost } from '@nestjs/core/internal';
-import { isUUID } from 'class-validator';
 import type {
     AuthRealtimeAccess,
     AuthRealtimeIdentity,
 } from '@/modules/auth/application/ports/auth-realtime-access.js';
 import { AUTH_USER_REPOSITORY } from '@/modules/auth/application/ports/auth-user.repository.js';
 import type { AuthUserRepository } from '@/modules/auth/application/ports/auth-user.repository.js';
+import { readAuthSessionIdentity } from '@/modules/auth/application/services/sessions/read-auth-session-identity.js';
 import type { AuthUser } from '@/modules/auth/application/types/auth-user.type.js';
 import { TypeOrmAuthenticationStore } from '@/modules/auth/infrastructure/authentication-store/typeorm-authentication.store.js';
 
@@ -45,22 +45,9 @@ export class CoreJwtBearerProvider
         try {
             const auth = await this.authenticate(context);
             if (!auth || auth.mfa === 'pending') return null;
-            const { authSessionId, exp } = auth.session ?? {};
+            const identity = readAuthSessionIdentity(auth.user, auth.session);
             // Socket từ chối ngay tại exp dù verifier chung có thể có dung sai đồng hồ.
-            if (
-                typeof authSessionId !== 'string' ||
-                !isUUID(authSessionId, '4') ||
-                typeof exp !== 'number' ||
-                !Number.isSafeInteger(exp) ||
-                exp * 1_000 <= Date.now()
-            )
-                return null;
-            const identity = {
-                userId: auth.user.id,
-                sessionId: authSessionId,
-                authVersion: auth.user.authVersion,
-                expiresAtMs: exp * 1_000,
-            };
+            if (!identity || identity.expiresAtMs <= Date.now()) return null;
             // Chỉ cấp subscription cho JWT có refresh family vẫn active ở thời điểm kết nối.
             return (await this.store.isRealtimeSessionActive(identity))
                 ? identity

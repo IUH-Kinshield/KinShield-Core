@@ -10,6 +10,7 @@ import {
 import type {
     CoSignAction,
     CoSignActor,
+    CoSignDecisionActor,
     CoSignDetail,
     CoSignPage,
     CoSignPageQuery,
@@ -129,9 +130,10 @@ export class CoSignService {
         return request;
     }
 
-    // Ghi trạng thái cùng audit rồi phát thông báo cho thay đổi thật, kể cả EXPIRED trả 409.
+    // Truyền danh tính phiên để kho kiểm tra trước khi ghi trạng thái và audit.
+    // Chỉ phát thông báo cho thay đổi đã commit, kể cả EXPIRED trả 409.
     async decide(
-        actor: CoSignActor,
+        actor: CoSignDecisionActor,
         requestId: string,
         action: CoSignAction,
     ): Promise<CoSignDetail> {
