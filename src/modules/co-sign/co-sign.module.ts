@@ -1,11 +1,11 @@
-// Nối HTTP, nghiệp vụ Co-Sign và PostgreSQL; điểm rủi ro nội bộ được thay bằng fixture trong suite.
+// Nối HTTP, Socket.IO, nghiệp vụ Co-Sign và PostgreSQL trong Core.
 import { Module } from '@nestjs/common';
 import { RedisModule } from '@/infrastructure/redis/redis.module.js';
+import { AuthModule } from '@/modules/auth/auth.module.js';
 import { CO_SIGN_EXPIRATION_REPOSITORY } from '@/modules/co-sign/application/ports/co-sign-expiration.repository.js';
 import {
     CO_SIGN_PENDING_CACHE,
     CO_SIGN_UPDATE_PUBLISHER,
-    type CoSignUpdatePublisher,
 } from '@/modules/co-sign/application/ports/co-sign-post-commit.js';
 import {
     CO_SIGN_RISK_SOURCE,
@@ -22,9 +22,11 @@ import { CoSignService } from '@/modules/co-sign/application/services/co-sign.se
 import { RedisCoSignPendingCache } from '@/modules/co-sign/infrastructure/cache/redis-co-sign-pending-cache.js';
 import { TypeOrmCoSignExpirationRepository } from '@/modules/co-sign/infrastructure/repositories/typeorm-co-sign-expiration.repository.js';
 import { TypeOrmCoSignRepository } from '@/modules/co-sign/infrastructure/repositories/typeorm-co-sign.repository.js';
+import { TypeOrmCoSignRealtimeRepository } from '@/modules/co-sign/infrastructure/repositories/typeorm-co-sign-realtime.repository.js';
 import { CoSignExpirationWorker } from '@/modules/co-sign/infrastructure/workers/co-sign-expiration.worker.js';
 import { CoSignController } from '@/modules/co-sign/presentation/controllers/co-sign.controller.js';
 import { CoSignExceptionFilter } from '@/modules/co-sign/presentation/filters/co-sign-exception.filter.js';
+import { CoSignRealtimeGateway } from '@/modules/co-sign/presentation/realtime/co-sign-realtime.gateway.js';
 
 const riskSource: CoSignRiskSource = {
     // Phase 03 sẽ xét ngưỡng VND khi không có điểm nội bộ; test thay provider bằng fixture gắn ID.
@@ -35,14 +37,10 @@ const expirationOptions: CoSignExpirationOptions = {
     intervalMs: 1_000,
     batchSize: 50,
 };
-const updatePublisher: CoSignUpdatePublisher = {
-    // Phase 04 có cổng nội bộ sau commit. Adapter realtime sẽ được nối ở Phase 05.
-    publish: () => Promise.resolve(),
-};
 
 // HTTP, quét deadline và thu hồi GUARDIAN dùng chung đường phát dữ liệu đã commit.
 @Module({
-    imports: [RedisModule],
+    imports: [AuthModule, RedisModule],
     controllers: [CoSignController],
     providers: [
         CoSignService,
@@ -50,7 +48,9 @@ const updatePublisher: CoSignUpdatePublisher = {
         CoSignExpirationService,
         CoSignExpirationWorker,
         CoSignPostCommitService,
+        CoSignRealtimeGateway,
         RedisCoSignPendingCache,
+        TypeOrmCoSignRealtimeRepository,
         { provide: CO_SIGN_REPOSITORY, useClass: TypeOrmCoSignRepository },
         { provide: CO_SIGN_RISK_SOURCE, useValue: riskSource },
         {
@@ -62,7 +62,10 @@ const updatePublisher: CoSignUpdatePublisher = {
             provide: CO_SIGN_PENDING_CACHE,
             useExisting: RedisCoSignPendingCache,
         },
-        { provide: CO_SIGN_UPDATE_PUBLISHER, useValue: updatePublisher },
+        {
+            provide: CO_SIGN_UPDATE_PUBLISHER,
+            useExisting: CoSignRealtimeGateway,
+        },
     ],
     exports: [CoSignPostCommitService],
 })
