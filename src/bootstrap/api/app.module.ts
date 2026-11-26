@@ -1,9 +1,11 @@
+// Composition root của HTTP API, nạp hạ tầng chung và các module nghiệp vụ.
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { validateCoreEnvironment } from '@/config/environment.js';
 import { postgresDataSourceOptions } from '@/database/config/typeorm-options.js';
 import { AuthModule } from '@/modules/auth/auth.module.js';
+import { FamilyModule } from '@/modules/family/family.module.js';
 import { HealthModule } from '@/modules/health/health.module.js';
 
 // Lắp ghép cấu hình, PostgreSQL, auth và health theo cờ schema của từng môi trường.
@@ -21,6 +23,7 @@ import { HealthModule } from '@/modules/health/health.module.js';
                 (process.env.NODE_ENV ?? 'development') === 'development',
         }),
         AuthModule,
+        FamilyModule,
         HealthModule,
     ],
 })
