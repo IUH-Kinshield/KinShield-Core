@@ -11,7 +11,7 @@ import {
     DEFAULT_FAMILY_THRESHOLD_VND,
     MAX_FAMILY_THRESHOLD_VND,
     MIN_FAMILY_THRESHOLD_VND,
-} from '@/modules/family/application/family-rules.js';
+} from '@/modules/family/application/model/family-rules.js';
 
 // Ràng buộc database bảo vệ biên VND kể cả khi dữ liệu được cập nhật từ worker.
 @Entity({ name: 'families' })

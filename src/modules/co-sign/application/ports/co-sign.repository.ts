@@ -7,8 +7,8 @@ import type {
     CoSignPage,
     CoSignPageQuery,
     SimulatedTransfer,
-} from '@/modules/co-sign/application/co-sign.types.js';
-import type { VerifiedCoSignRisk } from '@/modules/co-sign/application/co-sign-risk.js';
+} from '@/modules/co-sign/application/model/co-sign.types.js';
+import type { VerifiedCoSignRisk } from '@/modules/co-sign/application/risk/co-sign-risk.js';
 
 export const CO_SIGN_REPOSITORY = Symbol('CO_SIGN_REPOSITORY');
 

@@ -4,7 +4,7 @@ import type {
     FamilyInvitationInfo,
     FamilySnapshot,
     FamilySummary,
-} from '@/modules/family/application/family.types.js';
+} from '@/modules/family/application/model/family.types.js';
 
 export const FAMILY_REPOSITORY = Symbol('FAMILY_REPOSITORY');
 

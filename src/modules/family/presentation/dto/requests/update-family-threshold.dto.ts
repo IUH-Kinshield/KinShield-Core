@@ -5,7 +5,7 @@ import {
     DEFAULT_FAMILY_THRESHOLD_VND,
     MAX_FAMILY_THRESHOLD_VND,
     MIN_FAMILY_THRESHOLD_VND,
-} from '@/modules/family/application/family-rules.js';
+} from '@/modules/family/application/model/family-rules.js';
 
 // Dữ liệu JSON phải chứa giá trị số nguyên trong hai biên cho phép.
 export class UpdateFamilyThresholdDto {

@@ -11,7 +11,7 @@ import {
     Min,
     ValidateIf,
 } from 'class-validator';
-import { MAX_CO_SIGN_AMOUNT_VND } from '@/modules/co-sign/application/co-sign-rules.js';
+import { MAX_CO_SIGN_AMOUNT_VND } from '@/modules/co-sign/application/model/co-sign-rules.js';
 
 // Chuẩn hóa UUID về dạng PostgreSQL trả ra để cùng ID giữ chung fingerprint.
 function lowercaseUuid(value: unknown): unknown {

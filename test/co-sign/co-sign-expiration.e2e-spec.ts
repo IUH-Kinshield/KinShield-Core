@@ -8,7 +8,7 @@ import { RedisConnection } from '@/infrastructure/redis/redis.connection.js';
 import type {
     CoSignAction,
     CoSignStatus,
-} from '@/modules/co-sign/application/co-sign.types.js';
+} from '@/modules/co-sign/application/model/co-sign.types.js';
 import {
     CO_SIGN_EXPIRATION_REPOSITORY,
     type CoSignExpirationRepository,

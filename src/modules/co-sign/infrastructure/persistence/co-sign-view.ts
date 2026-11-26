@@ -1,8 +1,8 @@
 // Chọn dữ liệu hiển thị theo role trước khi chuyển kết quả vào lớp HTTP.
 import type { CoSignRequestEntity } from '@/database/entities/co-sign/co-sign-request.entity.js';
-import { effectiveCoSignStatus } from '@/modules/co-sign/application/co-sign-rules.js';
-import type { CoSignView } from '@/modules/co-sign/application/co-sign.types.js';
-import type { FamilyRole } from '@/modules/family/application/family.types.js';
+import { effectiveCoSignStatus } from '@/modules/co-sign/application/model/co-sign-rules.js';
+import type { CoSignView } from '@/modules/co-sign/application/model/co-sign.types.js';
+import type { FamilyRole } from '@/modules/family/application/model/family.types.js';
 
 // Dữ liệu chung đủ để GUARDIAN quyết định; chỉ PARENT thấy thông tin riêng của giao dịch.
 // Đọc quá hạn phản ánh deadline ngay cả khi chưa có HTTP nào ghi EXPIRED.

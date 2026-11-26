@@ -1,5 +1,5 @@
 // Xác nhận phạm vi, danh mục và hiệu lực để chỉ đưa điểm đã kiểm tra vào snapshot.
-import { normalizeCoSignRiskScore } from '@/modules/co-sign/application/co-sign-rules.js';
+import { normalizeCoSignRiskScore } from '@/modules/co-sign/application/model/co-sign-rules.js';
 import {
     CO_SIGN_RISK_REASON_BY_SOURCE,
     type CoSignRiskReference,

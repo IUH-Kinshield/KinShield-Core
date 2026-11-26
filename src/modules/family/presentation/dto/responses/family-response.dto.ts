@@ -1,7 +1,7 @@
 // Hợp đồng Swagger cho thông tin gia đình mà thành viên active được xem.
 import { ApiProperty } from '@nestjs/swagger';
-import { DEFAULT_FAMILY_THRESHOLD_VND } from '@/modules/family/application/family-rules.js';
-import type { FamilyRole } from '@/modules/family/application/family.types.js';
+import { DEFAULT_FAMILY_THRESHOLD_VND } from '@/modules/family/application/model/family-rules.js';
+import type { FamilyRole } from '@/modules/family/application/model/family.types.js';
 
 // Định danh membership dùng cho thu hồi và userId dùng để xác định người xác minh.
 export class FamilyMemberDto {

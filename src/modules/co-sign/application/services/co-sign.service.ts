@@ -1,12 +1,12 @@
 // Điều phối Co-Sign và chuẩn hóa hợp đồng tạo trước khi ghi vào kho giao dịch.
 import { createHash } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { CoSignError } from '@/modules/co-sign/application/co-sign.error.js';
-import { readCoSignRisk } from '@/modules/co-sign/application/co-sign-risk.js';
+import { CoSignError } from '@/modules/co-sign/application/errors/co-sign.error.js';
+import { readCoSignRisk } from '@/modules/co-sign/application/risk/co-sign-risk.js';
 import {
     CO_SIGN_IDEMPOTENCY_KEY_PATTERN,
     isValidCoSignAmount,
-} from '@/modules/co-sign/application/co-sign-rules.js';
+} from '@/modules/co-sign/application/model/co-sign-rules.js';
 import type {
     CoSignAction,
     CoSignActor,
@@ -16,7 +16,7 @@ import type {
     CoSignPageQuery,
     CreateCoSignInput,
     SimulatedTransfer,
-} from '@/modules/co-sign/application/co-sign.types.js';
+} from '@/modules/co-sign/application/model/co-sign.types.js';
 import {
     CO_SIGN_RISK_SOURCE,
     type CoSignRiskSource,

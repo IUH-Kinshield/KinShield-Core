@@ -32,7 +32,7 @@ import {
 import type { Response } from 'express';
 import { readAuthSessionIdentity } from '@/modules/auth/application/services/sessions/read-auth-session-identity.js';
 import type { AuthUser } from '@/modules/auth/application/types/auth-user.type.js';
-import { CoSignError } from '@/modules/co-sign/application/co-sign.error.js';
+import { CoSignError } from '@/modules/co-sign/application/errors/co-sign.error.js';
 import { CoSignService } from '@/modules/co-sign/application/services/co-sign.service.js';
 import { CreateCoSignDto } from '@/modules/co-sign/presentation/dto/requests/create-co-sign.dto.js';
 import { DecideCoSignDto } from '@/modules/co-sign/presentation/dto/requests/decide-co-sign.dto.js';

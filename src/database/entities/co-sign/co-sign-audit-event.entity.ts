@@ -2,7 +2,7 @@
 import { Check, Column, Entity, ForeignKey, PrimaryColumn } from 'typeorm';
 import { AuthUserEntity } from '@/database/entities/auth/auth-user.entity.js';
 import { CoSignRequestEntity } from '@/database/entities/co-sign/co-sign-request.entity.js';
-import type { CoSignStatus } from '@/modules/co-sign/application/co-sign.types.js';
+import type { CoSignStatus } from '@/modules/co-sign/application/model/co-sign.types.js';
 
 // Khóa ghép bảo vệ mỗi version chỉ có một sự kiện, kể cả khi lệnh quyết định được thử lại.
 @Entity({ name: 'co_sign_audit_events' })

@@ -2,7 +2,7 @@
 import type {
     CoSignStatus,
     CoSignView,
-} from '@/modules/co-sign/application/co-sign.types.js';
+} from '@/modules/co-sign/application/model/co-sign.types.js';
 
 export const CO_SIGN_UPDATE_PUBLISHER = Symbol('CO_SIGN_UPDATE_PUBLISHER');
 export const CO_SIGN_PENDING_CACHE = Symbol('CO_SIGN_PENDING_CACHE');

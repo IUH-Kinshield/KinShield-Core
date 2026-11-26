@@ -10,7 +10,7 @@ import {
 } from 'typeorm';
 import { AuthUserEntity } from '@/database/entities/auth/auth-user.entity.js';
 import { FamilyEntity } from '@/database/entities/family/family.entity.js';
-import type { FamilyRole } from '@/modules/family/application/family.types.js';
+import type { FamilyRole } from '@/modules/family/application/model/family.types.js';
 
 // Hai chỉ mục partial giữ đúng một người active cho mỗi vai trò và mỗi user trong gia đình.
 @Entity({ name: 'family_memberships' })

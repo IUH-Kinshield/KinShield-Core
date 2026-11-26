@@ -6,7 +6,7 @@ import {
     lockFamilyRow,
     readDatabaseNow,
 } from '@/database/transactions/family-transaction.js';
-import { effectiveCoSignStatus } from '@/modules/co-sign/application/co-sign-rules.js';
+import { effectiveCoSignStatus } from '@/modules/co-sign/application/model/co-sign-rules.js';
 import type {
     CoSignExpirationRepository,
     CoSignExpiryCandidate,

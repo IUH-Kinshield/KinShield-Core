@@ -4,7 +4,7 @@ import { IsIn } from 'class-validator';
 import {
     CO_SIGN_ACTIONS,
     type CoSignAction,
-} from '@/modules/co-sign/application/co-sign.types.js';
+} from '@/modules/co-sign/application/model/co-sign.types.js';
 
 // ValidationPipe chung từ chối các trường thừa như amountVnd và vai trò.
 export class DecideCoSignDto {

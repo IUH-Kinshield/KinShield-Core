@@ -4,7 +4,7 @@ import type {
     CoSignReason,
     CoSignResolution,
     CoSignStatus,
-} from '@/modules/co-sign/application/co-sign.types.js';
+} from '@/modules/co-sign/application/model/co-sign.types.js';
 
 export const MAX_CO_SIGN_AMOUNT_VND = 2_147_483_647;
 export const CO_SIGN_DEADLINE_MS = 180_000;

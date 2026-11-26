@@ -13,7 +13,7 @@ import { FamilyMembershipEntity } from '@/database/entities/family/family-member
 import type {
     CoSignReason,
     CoSignStatus,
-} from '@/modules/co-sign/application/co-sign.types.js';
+} from '@/modules/co-sign/application/model/co-sign.types.js';
 
 // Unique theo chủ thể và key giữ retry ổn định; transaction ID chặn tạo lại cùng giao dịch bằng key khác.
 @Entity({ name: 'co_sign_requests' })

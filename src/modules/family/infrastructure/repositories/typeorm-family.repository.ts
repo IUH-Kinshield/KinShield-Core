@@ -12,14 +12,14 @@ import {
 import { cancelCoSignRequestsForRevokedGuardian } from '@/modules/co-sign/infrastructure/persistence/co-sign-transitions.js';
 import type { CoSignUpdate } from '@/modules/co-sign/application/ports/co-sign-post-commit.js';
 import { FamilyError } from '@/modules/family/application/errors/family.error.js';
-import { FAMILY_INVITATION_TTL_MS } from '@/modules/family/application/family-rules.js';
+import { FAMILY_INVITATION_TTL_MS } from '@/modules/family/application/model/family-rules.js';
 import type {
     FamilyInvitationInfo,
     FamilyMember,
     FamilyRole,
     FamilySnapshot,
     FamilySummary,
-} from '@/modules/family/application/family.types.js';
+} from '@/modules/family/application/model/family.types.js';
 import type { FamilyRepository } from '@/modules/family/application/ports/family.repository.js';
 
 type FamilyHeader = Pick<FamilySnapshot, 'id' | 'name' | 'thresholdVnd'>;

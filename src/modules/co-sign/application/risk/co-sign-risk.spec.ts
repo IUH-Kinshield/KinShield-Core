@@ -2,7 +2,7 @@
 import {
     coSignRiskScoreAt,
     readCoSignRisk,
-} from '@/modules/co-sign/application/co-sign-risk.js';
+} from '@/modules/co-sign/application/risk/co-sign-risk.js';
 import type {
     CoSignRiskAssessment,
     CoSignRiskReference,

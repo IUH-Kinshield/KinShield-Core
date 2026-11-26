@@ -5,7 +5,7 @@ import {
     CO_SIGN_STATUSES,
     type CoSignReason,
     type CoSignStatus,
-} from '@/modules/co-sign/application/co-sign.types.js';
+} from '@/modules/co-sign/application/model/co-sign.types.js';
 
 // Trường tùy chọn có nhãn PARENT là dữ liệu riêng, adapter lọc trước khi serialize.
 export class CoSignResponseDto {

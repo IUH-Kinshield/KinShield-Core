@@ -7,7 +7,7 @@ import type { QueryRunner } from 'typeorm';
 import type {
     CoSignAction,
     SimulatedTransfer,
-} from '@/modules/co-sign/application/co-sign.types.js';
+} from '@/modules/co-sign/application/model/co-sign.types.js';
 import {
     CO_SIGN_RISK_SOURCE,
     type CoSignRiskAssessment,

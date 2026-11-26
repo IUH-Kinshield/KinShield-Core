@@ -1,6 +1,6 @@
 // Hợp đồng thông báo Co-Sign và quy tắc chọn người xem từ membership đã lưu.
 import type { CoSignUpdate } from '@/modules/co-sign/application/ports/co-sign-post-commit.js';
-import type { FamilyRole } from '@/modules/family/application/family.types.js';
+import type { FamilyRole } from '@/modules/family/application/model/family.types.js';
 
 export const CO_SIGN_NAMESPACE = '/family';
 export const CO_SIGN_UPDATED = 'co_sign.updated';

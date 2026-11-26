@@ -2,7 +2,7 @@
 import type { EntityManager } from 'typeorm';
 import { CoSignAuditEventEntity } from '@/database/entities/co-sign/co-sign-audit-event.entity.js';
 import { CoSignRequestEntity } from '@/database/entities/co-sign/co-sign-request.entity.js';
-import type { CoSignResolution } from '@/modules/co-sign/application/co-sign.types.js';
+import type { CoSignResolution } from '@/modules/co-sign/application/model/co-sign.types.js';
 import type { CoSignUpdate } from '@/modules/co-sign/application/ports/co-sign-post-commit.js';
 
 // Chỉ chuyển một request đang chờ. Nếu audit lỗi, transaction bên gọi rollback cả cập nhật.

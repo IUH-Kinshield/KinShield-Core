@@ -5,7 +5,7 @@ import {
     MAX_CO_SIGN_AMOUNT_VND,
     normalizeCoSignRiskScore,
     resolveCoSignDecision,
-} from '@/modules/co-sign/application/co-sign-rules.js';
+} from '@/modules/co-sign/application/model/co-sign-rules.js';
 
 const threshold = 5_000_000;
 const expires = new Date('2026-11-26T10:03:00.000Z');

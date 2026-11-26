@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { io } from 'socket.io-client';
 import request from 'supertest';
-import type { SimulatedTransfer } from '@/modules/co-sign/application/co-sign.types.js';
+import type { SimulatedTransfer } from '@/modules/co-sign/application/model/co-sign.types.js';
 import {
     CO_SIGN_RISK_SOURCE,
     type CoSignRiskAssessment,

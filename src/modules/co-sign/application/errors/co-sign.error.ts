@@ -1,5 +1,5 @@
 // Mã lỗi Co-Sign và snapshot đã lọc để API phản hồi khi có xung đột.
-import type { CoSignDetail } from '@/modules/co-sign/application/co-sign.types.js';
+import type { CoSignDetail } from '@/modules/co-sign/application/model/co-sign.types.js';
 
 const ERROR_MESSAGES = {
     CO_SIGN_INVALID_AMOUNT:

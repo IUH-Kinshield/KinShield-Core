@@ -10,13 +10,13 @@ import {
     readDatabaseNow,
 } from '@/database/transactions/family-transaction.js';
 import { findActiveRealtimeSessionIds } from '@/modules/auth/infrastructure/authentication-store/active-realtime-sessions.js';
-import { CoSignError } from '@/modules/co-sign/application/co-sign.error.js';
-import { coSignRiskScoreAt } from '@/modules/co-sign/application/co-sign-risk.js';
+import { CoSignError } from '@/modules/co-sign/application/errors/co-sign.error.js';
+import { coSignRiskScoreAt } from '@/modules/co-sign/application/risk/co-sign-risk.js';
 import {
     CO_SIGN_DEADLINE_MS,
     evaluateCoSignReasons,
     resolveCoSignDecision,
-} from '@/modules/co-sign/application/co-sign-rules.js';
+} from '@/modules/co-sign/application/model/co-sign-rules.js';
 import type {
     CoSignAction,
     CoSignActor,
@@ -24,7 +24,7 @@ import type {
     CoSignDetail,
     CoSignPage,
     CoSignPageQuery,
-} from '@/modules/co-sign/application/co-sign.types.js';
+} from '@/modules/co-sign/application/model/co-sign.types.js';
 import type {
     CoSignRepository,
     DecideCoSignResult,

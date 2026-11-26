@@ -14,7 +14,7 @@ import { isPostgresUnavailable } from '@/database/errors/is-postgres-unavailable
 import {
     CoSignError,
     type CoSignErrorCode,
-} from '@/modules/co-sign/application/co-sign.error.js';
+} from '@/modules/co-sign/application/errors/co-sign.error.js';
 
 const HTTP_STATUS: Record<CoSignErrorCode, HttpStatus> = {
     CO_SIGN_INVALID_AMOUNT: HttpStatus.BAD_REQUEST,

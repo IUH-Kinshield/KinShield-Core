@@ -8,7 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import type { Redis } from 'ioredis';
 import { RedisConnection } from '@/infrastructure/redis/redis.connection.js';
-import type { CoSignView } from '@/modules/co-sign/application/co-sign.types.js';
+import type { CoSignView } from '@/modules/co-sign/application/model/co-sign.types.js';
 import type { CoSignPendingCache } from '@/modules/co-sign/application/ports/co-sign-post-commit.js';
 
 // Tách socket ngắn hạn của cache khỏi Redis auth bắt buộc, dùng cùng máy chủ và prefix môi trường.

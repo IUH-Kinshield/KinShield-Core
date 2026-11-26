@@ -3,12 +3,12 @@ import { Inject, Injectable } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
 import { CoSignPostCommitService } from '@/modules/co-sign/application/services/co-sign-post-commit.service.js';
 import { FamilyError } from '@/modules/family/application/errors/family.error.js';
-import { isValidFamilyThresholdVnd } from '@/modules/family/application/family-rules.js';
+import { isValidFamilyThresholdVnd } from '@/modules/family/application/model/family-rules.js';
 import type {
     FamilySnapshot,
     FamilySummary,
     IssuedFamilyInvitation,
-} from '@/modules/family/application/family.types.js';
+} from '@/modules/family/application/model/family.types.js';
 import {
     FAMILY_REPOSITORY,
     type FamilyRepository,
