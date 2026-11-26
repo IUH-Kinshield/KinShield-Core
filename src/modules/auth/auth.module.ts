@@ -33,6 +33,7 @@ import { AUTH_EMAIL_TOKEN_MAX_PENDING } from '@/modules/auth/infrastructure/auth
 import { NodemailerAuthEmailAdapter } from '@/modules/auth/infrastructure/email/nodemailer-auth-email.adapter.js';
 import { TypeOrmAuthUserRepository } from '@/modules/auth/infrastructure/repositories/typeorm-auth-user.repository.js';
 import { AuthController } from '@/modules/auth/presentation/controllers/auth.controller.js';
+import { NativeAuthController } from '@/modules/auth/presentation/controllers/native-auth.controller.js';
 import { AuthCookieOriginGuard } from '@/modules/auth/presentation/guards/auth-cookie-origin.guard.js';
 
 // Đăng ký trả access JWT trong JSON và chỉ gửi refresh token opaque qua cookie an toàn.
@@ -104,7 +105,7 @@ import { AuthCookieOriginGuard } from '@/modules/auth/presentation/guards/auth-c
             }),
         }),
     ],
-    controllers: [AuthController],
+    controllers: [AuthController, NativeAuthController],
     providers: [
         { provide: APP_GUARD, useClass: ThrottlerGuard },
         { provide: AUTH_EMAIL_TOKEN_MAX_PENDING, useValue: 100_000 },
