@@ -5,7 +5,8 @@ import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import { AUTH_REFRESH_COOKIE_NAME } from '@/modules/auth/presentation/constants/auth-cookie.constants.js';
-import { AppModule } from './app.module.js';
+import { AppModule } from '@/bootstrap/api/app.module.js';
+import { ApiSocketIoAdapter } from '@/bootstrap/api/socket-io.adapter.js';
 
 // Tạo HTTP app dùng chung; cấu hình riêng được tách để E2E kiểm tra đúng bootstrap production.
 export async function createApiApp() {
@@ -15,7 +16,7 @@ export async function createApiApp() {
     return app;
 }
 
-// Áp cùng CORS, cookie parser, validation và Swagger cho app thật lẫn app E2E.
+// Áp cùng CORS, Socket.IO, cookie parser, validation và Swagger cho app thật lẫn app E2E.
 export function configureApiApp(app: INestApplication): void {
     const corsOrigins = (process.env.CORS_ORIGIN ?? 'http://localhost:3000')
         .split(',')
@@ -27,6 +28,7 @@ export function configureApiApp(app: INestApplication): void {
         origin: corsOrigins,
         credentials: true,
     });
+    app.useWebSocketAdapter(new ApiSocketIoAdapter(app, corsOrigins));
     app.use(cookieParser());
     app.enableShutdownHooks();
     app.setGlobalPrefix('api');

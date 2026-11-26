@@ -1,5 +1,6 @@
 // Phát access JWT ngắn hạn và xoay refresh family opaque được lưu bền vững.
 import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import {
     AuthenticationError,
     RefreshTokenError,
@@ -19,11 +20,15 @@ export class AuthSessionService {
         private readonly users: AuthUserRepository,
     ) {}
 
-    // Chỉ ký định danh/version ổn định; refresh token luôn opaque và chỉ lưu hash ở server.
+    // Gắn một ID phiên ngẫu nhiên vào JWT và claims của refresh family để realtime kiểm tra thu hồi.
     async issue(user: AuthUser): Promise<TokenPair> {
         return this.tokenService.issue(user.id, {
             method: 'password',
-            claims: { authVersion: user.authVersion, amr: ['pwd'] },
+            claims: {
+                authVersion: user.authVersion,
+                authSessionId: randomUUID(),
+                amr: ['pwd'],
+            },
         });
     }
 
@@ -42,7 +47,10 @@ export class AuthSessionService {
                             'Invalid or expired refresh token',
                         );
                     }
-                    return currentClaims;
+                    // Giữ ID sau rotation; phiên cũ được cấp ID ở lần refresh hợp lệ đầu tiên.
+                    return typeof currentClaims.authSessionId === 'string'
+                        ? currentClaims
+                        : { ...currentClaims, authSessionId: randomUUID() };
                 },
             });
         } catch (error) {
@@ -60,7 +68,7 @@ export class AuthSessionService {
         }
     }
 
-    // Thu hồi family của cookie; access JWT đã bị sao chép vẫn tự hết hạn tối đa sau 15 phút.
+    // Thu hồi refresh family của thiết bị; lần xác thực realtime tiếp theo sẽ từ chối phiên này.
     async signOut(refreshToken?: string): Promise<void> {
         if (refreshToken) {
             await this.tokenService.revoke(refreshToken);
