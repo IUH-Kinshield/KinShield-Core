@@ -489,6 +489,56 @@ describe('Family pairing API (e2e)', () => {
             );
     });
 
+    // P06-01: Thiết bị mới tìm lại đúng membership theo JWT và quyền biến mất sau thu hồi.
+    it('restores only active families and safe member names for the current account', async () => {
+        // GIVEN: Hai gia đình độc lập, B chỉ được mời vào gia đình của A.
+        const family = await createFamily();
+        await createFamily(outsider);
+        const invite = await issueInvite(family.id);
+        const joined = await accept(guardian, invite.code).expect(200);
+        const membership = (joined.body as Family).members.find(
+            ({ role }) => role === 'GUARDIAN',
+        )!;
+
+        // WHEN: B không gửi familyId và Core liệt kê bằng Bearer.
+        await api
+            .get(FAMILIES)
+            .auth(guardian.accessToken, { type: 'bearer' })
+            .expect(200)
+            .expect('Cache-Control', 'no-store')
+            .expect([
+                {
+                    id: family.id,
+                    name: 'Gia đình Phase 02',
+                    viewerRole: 'GUARDIAN',
+                },
+            ]);
+
+        // THEN: Chỉ thành viên được đọc tên hiển thị. Thu hồi làm gia đình biến mất khỏi lần restore sau.
+        const detail = await api
+            .get(`${FAMILIES}/${family.id}`)
+            .auth(guardian.accessToken, { type: 'bearer' })
+            .expect(200);
+        expect(
+            detail.body.members.map((member: Record<string, unknown>) =>
+                Object.keys(member).sort(),
+            ),
+        ).toEqual([
+            ['displayName', 'id', 'joinedAt', 'role', 'userId'],
+            ['displayName', 'id', 'joinedAt', 'role', 'userId'],
+        ]);
+        await api.get(FAMILIES).expect(401);
+        await api
+            .delete(`${FAMILIES}/${family.id}/members/${membership.id}`)
+            .auth(parent.accessToken, { type: 'bearer' })
+            .expect(204);
+        await api
+            .get(FAMILIES)
+            .auth(guardian.accessToken, { type: 'bearer' })
+            .expect(200)
+            .expect([]);
+    });
+
     // P02-05: Số nguyên trong khoảng được ghi, string và mọi giá trị ngoài khoảng bị từ chối.
     it('enforces both VND threshold boundaries and keeps the last valid value', async () => {
         const family = await createFamily();
