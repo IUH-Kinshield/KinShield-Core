@@ -60,6 +60,8 @@ describe('Co-Sign expiration and recovery (e2e)', () => {
 
     // Đọc bằng pool riêng để xác nhận trạng thái và audit đã commit trước khi publisher được gọi.
     const publisher: CoSignUpdatePublisher = {
+        // Suite quan sát trạng thái đã commit, không tạo thiết bị realtime.
+        disconnectMembership() {},
         async publish(update) {
             const [persisted] = await inspector.query<
                 { status: CoSignStatus; auditVersion: number }[]

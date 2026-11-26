@@ -24,7 +24,10 @@ export class FamilyService {
     constructor(
         @Inject(FAMILY_REPOSITORY) private readonly families: FamilyRepository,
         @Inject(CoSignPostCommitService)
-        private readonly postCommit: Pick<CoSignPostCommitService, 'publish'>,
+        private readonly postCommit: Pick<
+            CoSignPostCommitService,
+            'publish' | 'disconnectMembership'
+        >,
     ) {}
 
     // Tạo gia đình cùng thành viên PARENT từ người gọi đã xác thực.
@@ -65,7 +68,8 @@ export class FamilyService {
         return this.families.revokeInvitation(familyId, userId, invitationId);
     }
 
-    // Thu hồi GUARDIAN, rồi phát các yêu cầu được hủy sau khi membership và audit đã commit.
+    // Sau khi membership và audit commit, đóng socket ngay cả khi không có yêu cầu chờ duyệt.
+    // Các yêu cầu bị hủy được báo cho người còn quyền xem ở thời điểm phát.
     async revokeGuardian(
         familyId: string,
         userId: string,
@@ -76,6 +80,7 @@ export class FamilyService {
             userId,
             membershipId,
         );
+        this.postCommit.disconnectMembership(familyId, membershipId);
         await this.postCommit.publish(updates);
     }
 

@@ -25,7 +25,10 @@ const repository = {
 } satisfies FamilyRepository;
 
 describe('FamilyService', () => {
-    const families = new FamilyService(repository, { publish: vi.fn() });
+    const families = new FamilyService(repository, {
+        publish: vi.fn(),
+        disconnectMembership: vi.fn(),
+    });
 
     beforeEach(() => {
         vi.resetAllMocks();

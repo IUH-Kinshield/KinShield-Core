@@ -20,6 +20,18 @@ export class CoSignPostCommitService {
         private readonly publisher: CoSignUpdatePublisher,
     ) {}
 
+    // Đóng subscription sau khi thu hồi commit. Lỗi vận chuyển không đổi kết quả HTTP đã ghi.
+    disconnectMembership(familyId: string, membershipId: string): void {
+        try {
+            this.publisher.disconnectMembership(familyId, membershipId);
+        } catch {
+            this.logger.warn({
+                event: 'co_sign_subscription_disconnect_failed',
+                familyId,
+            });
+        }
+    }
+
     // Xóa key pending cho các kết quả cuối và phát metadata từng thay đổi đã commit.
     // Lỗi kết nối hậu kỳ được ghi log riêng để không biến một quyết định đã commit thành lỗi HTTP.
     async publish(updates: CoSignUpdate[]): Promise<void> {

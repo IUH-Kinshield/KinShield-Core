@@ -13,7 +13,7 @@ function createWorkerFixture() {
         { findDue, expire: vi.fn() },
         new CoSignPostCommitService(
             { reconcile: vi.fn(), remove: vi.fn() },
-            { publish: vi.fn() },
+            { publish: vi.fn(), disconnectMembership: vi.fn() },
         ),
         options,
     );

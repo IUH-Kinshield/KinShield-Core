@@ -17,6 +17,7 @@ export type CoSignUpdate = {
 
 export type CoSignUpdatePublisher = {
     publish(update: CoSignUpdate): Promise<void>;
+    disconnectMembership(familyId: string, membershipId: string): void;
 };
 
 export type CoSignPendingCache = {
