@@ -5,6 +5,11 @@ import { DataSource, IsNull, MoreThan, type EntityManager } from 'typeorm';
 import { FamilyEntity } from '@/database/entities/family/family.entity.js';
 import { FamilyInvitationEntity } from '@/database/entities/family/family-invitation.entity.js';
 import { FamilyMembershipEntity } from '@/database/entities/family/family-membership.entity.js';
+import {
+    lockFamilyRow,
+    readDatabaseNow,
+} from '@/database/transactions/family-transaction.js';
+import { cancelCoSignRequestsForRevokedGuardian } from '@/modules/co-sign/infrastructure/persistence/co-sign-transitions.js';
 import { FamilyError } from '@/modules/family/application/errors/family.error.js';
 import { FAMILY_INVITATION_TTL_MS } from '@/modules/family/application/family-rules.js';
 import type {
@@ -118,7 +123,7 @@ export class TypeOrmFamilyRepository implements FamilyRepository {
             await this.lockFamily(manager, familyId);
             await this.requireParent(manager, familyId, userId);
             await this.requireVacantGuardian(manager, familyId);
-            const now = await this.databaseNow(manager);
+            const now = await readDatabaseNow(manager);
 
             // Chỉ thu hồi mã vẫn còn dùng được, giữ mã cũ đã hết hạn với lỗi EXPIRED.
             await manager.update(
@@ -173,7 +178,7 @@ export class TypeOrmFamilyRepository implements FamilyRepository {
                 if (invitation.createdByUserId === userId) {
                     throw new FamilyError('FAMILY_INVITATION_SELF_ACCEPT');
                 }
-                const now = await this.databaseNow(manager);
+                const now = await readDatabaseNow(manager);
                 this.requireAvailableInvitation(invitation, now);
                 await this.requireVacantGuardian(manager, family.id);
                 await manager.insert(FamilyMembershipEntity, {
@@ -208,7 +213,7 @@ export class TypeOrmFamilyRepository implements FamilyRepository {
             );
             if (invitation.revokedAt) return;
 
-            const now = await this.databaseNow(manager);
+            const now = await readDatabaseNow(manager);
             this.requireAvailableInvitation(invitation, now);
             await manager.update(FamilyInvitationEntity, invitation.id, {
                 revokedAt: now,
@@ -216,7 +221,9 @@ export class TypeOrmFamilyRepository implements FamilyRepository {
         });
     }
 
-    // Thu hồi đúng membership GUARDIAN. JWT của người đó vẫn xác thực tài khoản riêng.
+    // Thu hồi đúng membership GUARDIAN và hủy các yêu cầu đang chờ người đó trong cùng transaction.
+    // Khóa family rồi khóa membership; lấy giờ sau cả hai để thời gian chờ không biến EXPIRED thành CANCELLED.
+    // JWT của người đó vẫn xác thực tài khoản riêng, còn quyền family chấm dứt khi transaction commit.
     revokeGuardian(
         familyId: string,
         userId: string,
@@ -225,17 +232,24 @@ export class TypeOrmFamilyRepository implements FamilyRepository {
         return this.dataSource.transaction(async (manager) => {
             await this.lockFamily(manager, familyId);
             await this.requireParent(manager, familyId, userId);
-            const guardian = await manager.findOneBy(FamilyMembershipEntity, {
-                id: membershipId,
-                familyId,
-                role: 'GUARDIAN',
+            const guardian = await manager.findOne(FamilyMembershipEntity, {
+                where: { id: membershipId, familyId, role: 'GUARDIAN' },
+                lock: { mode: 'pessimistic_write' },
             });
             if (!guardian) throw new FamilyError('FAMILY_MEMBER_NOT_FOUND');
             if (guardian.revokedAt) return;
 
+            const now = await readDatabaseNow(manager);
             await manager.update(FamilyMembershipEntity, guardian.id, {
-                revokedAt: await this.databaseNow(manager),
+                revokedAt: now,
             });
+            await cancelCoSignRequestsForRevokedGuardian(
+                manager,
+                familyId,
+                guardian.id,
+                userId,
+                now,
+            );
         });
     }
 
@@ -259,10 +273,7 @@ export class TypeOrmFamilyRepository implements FamilyRepository {
         manager: EntityManager,
         id: string,
     ): Promise<FamilyEntity> {
-        const family = await manager.findOne(FamilyEntity, {
-            where: { id },
-            lock: { mode: 'pessimistic_write' },
-        });
+        const family = await lockFamilyRow(manager, id);
         if (!family) throw new FamilyError('FAMILY_NOT_FOUND');
         return family;
     }
@@ -322,14 +333,6 @@ export class TypeOrmFamilyRepository implements FamilyRepository {
             throw new FamilyError('FAMILY_INVITATION_REVOKED');
         if (invitation.expiresAt <= now)
             throw new FamilyError('FAMILY_INVITATION_EXPIRED');
-    }
-
-    // Dùng đồng hồ PostgreSQL sau khi lấy khóa, tránh kéo dài TTL lúc transaction chờ khóa.
-    private async databaseNow(manager: EntityManager): Promise<Date> {
-        const [row] = await manager.query<{ now: Date }[]>(
-            'SELECT clock_timestamp() AS now',
-        );
-        return row.now;
     }
 
     // Sau thao tác ghi, trả đúng danh sách active trong transaction đang giữ khóa family.
