@@ -21,6 +21,7 @@ export async function readCoSignRisk(
     source: CoSignRiskSource,
     reference: CoSignRiskReference,
 ): Promise<VerifiedCoSignRisk | null> {
+    const deadline = performance.now() + RISK_LOOKUP_TIMEOUT_MS;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -32,9 +33,17 @@ export async function readCoSignRisk(
             }, RISK_LOOKUP_TIMEOUT_MS);
         });
         const assessment = await Promise.race([
-            source.find(reference, controller.signal),
+            // Adapter nhận bản sao. Phạm vi gốc từ Core vẫn dùng để đối chiếu kết quả.
+            source.find({ ...reference }, controller.signal),
             timeout,
         ]);
+
+        // Event loop bận có thể chạy callback timeout sau khi provider đã trả kết quả.
+        // Chốt theo giờ đơn điệu để kết quả đến từ mốc 150 ms trở đi luôn bị bỏ qua.
+        if (performance.now() >= deadline) {
+            controller.abort();
+            return null;
+        }
 
         // ID đánh giá riêng lẻ chưa đủ. Tài khoản, family và giao dịch phải khớp đồng thời.
         if (

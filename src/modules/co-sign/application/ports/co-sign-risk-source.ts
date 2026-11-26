@@ -29,7 +29,7 @@ export type CoSignRiskAssessment = Omit<CoSignRiskReference, 'recipientRef'> & {
 // Adapter phải tôn trọng tín hiệu hủy và chỉ lấy kết quả sẵn có trong đúng phạm vi tra cứu.
 export type CoSignRiskSource = {
     find(
-        reference: CoSignRiskReference,
+        reference: Readonly<CoSignRiskReference>,
         signal: AbortSignal,
     ): Promise<CoSignRiskAssessment | null>;
 };
