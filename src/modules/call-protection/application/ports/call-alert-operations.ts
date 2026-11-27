@@ -10,7 +10,7 @@ export const CALL_ALERT_OPERATIONS = Symbol('CALL_ALERT_OPERATIONS');
 export type CallAlertOperations = {
     createForSession(input: CreateCallAlertInput): Promise<CallAlert>;
     listForGuardian(
-        actor: CallActor,
+        actor: Pick<CallActor, 'familyId' | 'userId'>,
         limit: number,
         cursor?: string,
     ): Promise<CallAlertPage>;

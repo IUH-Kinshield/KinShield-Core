@@ -7,6 +7,7 @@ import { AuthSessionEntity } from '@/database/entities/auth/auth-session.entity.
 import { AuthUserEntity } from '@/database/entities/auth/auth-user.entity.js';
 import { CoSignAuditEventEntity } from '@/database/entities/co-sign/co-sign-audit-event.entity.js';
 import { CoSignRequestEntity } from '@/database/entities/co-sign/co-sign-request.entity.js';
+import { CallAlertEntity } from '@/database/entities/call-protection/call-alert.entity.js';
 import { FamilyEntity } from '@/database/entities/family/family.entity.js';
 import { FamilyMembershipEntity } from '@/database/entities/family/family-membership.entity.js';
 import { FamilyInvitationEntity } from '@/database/entities/family/family-invitation.entity.js';
@@ -14,6 +15,7 @@ import { CreateAuthenticationTables1795478400000 } from '@/database/migrations/1
 import { UseOpaqueAuthenticationIdentifiers1795478500000 } from '@/database/migrations/1795478500000-UseOpaqueAuthenticationIdentifiers.js';
 import { CreateFamilyPairingTables1795651200000 } from '@/database/migrations/1795651200000-CreateFamilyPairingTables.js';
 import { CreateCoSignTables1795651300000 } from '@/database/migrations/1795651300000-CreateCoSignTables.js';
+import { CreateCallAlertTables1795737600000 } from '@/database/migrations/1795737600000-CreateCallAlertTables.js';
 
 // Giữ mức xác minh TLS hiện tại của pg nhưng tránh các alias sẽ đổi nghĩa ở phiên bản major tới.
 function normalizePostgresSslMode(
@@ -51,12 +53,14 @@ export const postgresDataSourceOptions: Extract<
         FamilyInvitationEntity,
         CoSignRequestEntity,
         CoSignAuditEventEntity,
+        CallAlertEntity,
     ],
     migrations: [
         CreateAuthenticationTables1795478400000,
         UseOpaqueAuthenticationIdentifiers1795478500000,
         CreateFamilyPairingTables1795651200000,
         CreateCoSignTables1795651300000,
+        CreateCallAlertTables1795737600000,
     ],
     synchronize: process.env.TYPEORM_SYNCHRONIZE === 'true',
     migrationsRun: false,

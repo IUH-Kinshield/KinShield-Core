@@ -47,6 +47,7 @@ import {
     CALL_STOP,
     CALL_STOPPED,
     CALL_UNAVAILABLE,
+    callMembershipRoom,
     isCallChunkPayload,
     isCallStopPayload,
     isEmptyCallStartPayload,
@@ -95,10 +96,6 @@ type ConnectErrorCode =
     | 'UNAUTHORIZED'
     | 'FAMILY_FORBIDDEN'
     | 'REALTIME_UNAVAILABLE';
-
-function membershipRoom(familyId: string, membershipId: string): string {
-    return `family:${familyId}:membership:${membershipId}`;
-}
 
 function connectError(
     code: ConnectErrorCode,
@@ -153,7 +150,7 @@ export class CallProtectionGateway
         this.expiryTimers.set(socket.id, timer.unref());
 
         try {
-            await socket.join(membershipRoom(familyId, membershipId));
+            await socket.join(callMembershipRoom(familyId, membershipId));
             const membership = await this.memberships.activeMembership(
                 familyId,
                 userId,

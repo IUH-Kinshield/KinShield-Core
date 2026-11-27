@@ -12,6 +12,13 @@ export const CALL_STOPPED = 'call.stopped';
 export const CALL_ERROR = 'call.error';
 export const CALL_ALERT_CREATED = 'call_alert.created';
 
+export function callMembershipRoom(
+    familyId: string,
+    membershipId: string,
+): string {
+    return `family:${familyId}:membership:${membershipId}`;
+}
+
 export type CallChunkPayload = {
     sessionId: string;
     sequence: number;

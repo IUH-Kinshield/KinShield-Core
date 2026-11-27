@@ -13,8 +13,9 @@ export type CallProtectionRepository = {
         userId: string,
     ): Promise<ActiveCallMembership | null>;
     assignedGuardian(familyId: string): Promise<{ id: string } | null>;
-    isAssignedActiveGuardian(
+    withActiveAssignedGuardian(
         familyId: string,
         membershipId: string,
+        deliver: () => void,
     ): Promise<boolean>;
 };
