@@ -6,6 +6,7 @@ import { validateCoreEnvironment } from '@/config/environment.js';
 import { postgresDataSourceOptions } from '@/database/config/typeorm-options.js';
 import { AuthModule } from '@/modules/auth/auth.module.js';
 import { CoSignModule } from '@/modules/co-sign/co-sign.module.js';
+import { CallProtectionModule } from '@/modules/call-protection/call-protection.module.js';
 import { FamilyModule } from '@/modules/family/family.module.js';
 import { HealthModule } from '@/modules/health/health.module.js';
 
@@ -26,6 +27,7 @@ import { HealthModule } from '@/modules/health/health.module.js';
         AuthModule,
         FamilyModule,
         CoSignModule,
+        CallProtectionModule,
         HealthModule,
     ],
 })
