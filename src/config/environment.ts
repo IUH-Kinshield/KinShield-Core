@@ -28,6 +28,7 @@ export function validateCoreEnvironment(
     // Kiểm tra theo nhóm để báo lỗi cấu hình ngay lúc khởi động thay vì lúc có request.
     const requiredValues = [
         'DATABASE_URL',
+        'AI_SERVICE_URL',
         'REDIS_URL',
         'AUTH_JWT_SECRET',
         'AUTH_JWT_ISSUER',
@@ -89,6 +90,10 @@ export function validateCoreEnvironment(
     validateUrl('DATABASE_URL', config.DATABASE_URL as string, [
         'postgres:',
         'postgresql:',
+    ]);
+    validateUrl('AI_SERVICE_URL', config.AI_SERVICE_URL as string, [
+        'http:',
+        'https:',
     ]);
     validateUrl('REDIS_URL', config.REDIS_URL as string, ['redis:', 'rediss:']);
     // Prefix giới hạn ký tự để mỗi môi trường có vùng key riêng và test không xóa dữ liệu dùng chung.
@@ -171,6 +176,7 @@ export function validateCoreEnvironment(
         }
 
         const publicUrls = [
+            'AI_SERVICE_URL',
             'AUTH_JWT_ISSUER',
             'AUTH_EMAIL_VERIFICATION_URL',
             'AUTH_PASSWORD_RESET_URL',

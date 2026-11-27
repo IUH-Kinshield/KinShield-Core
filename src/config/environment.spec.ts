@@ -9,6 +9,7 @@ const validEnvironment: TestEnvironment = {
     API_URL: 'http://localhost:4000/api',
     CORS_ORIGIN: 'http://localhost:3000',
     DATABASE_URL: 'postgresql://core:password@localhost:5432/core',
+    AI_SERVICE_URL: 'http://localhost:8000',
     REDIS_URL: 'redis://localhost:6379/0',
     AUTH_JWT_SECRET: 'a-secret-that-is-at-least-thirty-two-bytes-long',
     AUTH_JWT_ISSUER: 'http://localhost:4000',
@@ -23,6 +24,44 @@ const validEnvironment: TestEnvironment = {
 };
 
 describe('validateCoreEnvironment', () => {
+    it('requires AI_SERVICE_URL', () => {
+        const environment = { ...validEnvironment };
+        Reflect.deleteProperty(environment, 'AI_SERVICE_URL');
+
+        expect(() => validateCoreEnvironment(environment)).toThrow(
+            'Missing required environment variable: AI_SERVICE_URL',
+        );
+    });
+
+    it('rejects an AI service URL with an unsupported protocol', () => {
+        expect(() =>
+            validateCoreEnvironment({
+                ...validEnvironment,
+                AI_SERVICE_URL: 'ftp://localhost:8000',
+            }),
+        ).toThrow('AI_SERVICE_URL must use one of: http:, https:');
+    });
+
+    it('requires HTTPS for the production AI service URL', () => {
+        expect(() =>
+            validateCoreEnvironment({
+                ...validEnvironment,
+                NODE_ENV: 'production',
+                TYPEORM_SYNCHRONIZE: 'false',
+                CORS_ORIGIN: 'https://kinshield.click',
+                AUTH_JWT_ISSUER: 'https://api-core.kinshield.click',
+                AUTH_EMAIL_VERIFICATION_URL: 'https://kinshield.click/verify-email',
+                AUTH_PASSWORD_RESET_URL: 'https://kinshield.click/reset-password',
+                API_URL: 'https://api-core.kinshield.click/api',
+                AI_SERVICE_URL: 'http://api-ai.kinshield.click',
+                SMTP_HOST: 'smtp.gmail.com',
+                SMTP_PORT: '587',
+                SMTP_USER: 'mailer@gmail.com',
+                SMTP_PASSWORD: 'gmail-app-password',
+            }),
+        ).toThrow('AI_SERVICE_URL must use HTTPS in production');
+    });
+
     it('should accept complete local configuration and preserve the selected port', () => {
         // GIVEN: Mọi biến bắt buộc đều có giá trị phù hợp với môi trường local.
         // WHEN: Kiểm tra cấu hình trước khi Nest mở kết nối hạ tầng.
@@ -62,6 +101,7 @@ describe('validateCoreEnvironment', () => {
             AUTH_EMAIL_VERIFICATION_URL: 'https://kinshield.click/verify-email',
             AUTH_PASSWORD_RESET_URL: 'https://kinshield.click/reset-password',
             API_URL: 'https://api-core.kinshield.click/api',
+            AI_SERVICE_URL: 'https://api-ai.kinshield.click',
             SMTP_HOST: 'smtp.gmail.com',
             SMTP_PORT: '587',
             SMTP_USER: 'mailer@gmail.com',
@@ -166,6 +206,7 @@ describe('validateCoreEnvironment', () => {
             NODE_ENV: 'production',
             TYPEORM_SYNCHRONIZE: 'false',
             AUTH_JWT_ISSUER: 'http://api.kinshield.click',
+            AI_SERVICE_URL: 'https://api-ai.kinshield.click',
         };
 
         // WHEN: Kiểm tra cấu hình production.
@@ -186,6 +227,7 @@ describe('validateCoreEnvironment', () => {
             AUTH_EMAIL_VERIFICATION_URL: 'https://kinshield.click/verify-email',
             AUTH_PASSWORD_RESET_URL: 'https://kinshield.click/reset-password',
             API_URL: 'https://api-core.kinshield.click/api',
+            AI_SERVICE_URL: 'https://api-ai.kinshield.click',
             SMTP_HOST: 'smtp.gmail.com',
             SMTP_PORT: '587',
             SMTP_USER: 'mailer@gmail.com',
