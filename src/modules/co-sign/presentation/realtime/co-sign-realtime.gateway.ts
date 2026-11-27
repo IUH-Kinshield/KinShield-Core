@@ -24,6 +24,7 @@ import {
     type CoSignEvent,
 } from '@/modules/co-sign/application/realtime/co-sign-event.js';
 import { TypeOrmCoSignRealtimeRepository } from '@/modules/co-sign/infrastructure/repositories/typeorm-co-sign-realtime.repository.js';
+import { readRealtimeHandshakeToken } from '@/modules/auth/presentation/realtime/handshake-token.js';
 
 type NoEvents = Record<never, never>;
 type OutgoingEvents = { [CO_SIGN_UPDATED]: (event: CoSignEvent) => void };
@@ -56,21 +57,6 @@ function connectError(
     code: ConnectErrorCode,
 ): Error & { data: { code: ConnectErrorCode } } {
     return Object.assign(new Error(code), { data: { code } });
-}
-
-// Mobile truyền JWT trong auth.token, proxy/client khác có thể dùng header Bearer chuẩn.
-// Khi có Authorization, chỉ đọc header đó để tránh thông tin xác thực mâu thuẫn.
-function handshakeToken(socket: FamilySocket): string | null {
-    const header = socket.handshake.headers.authorization;
-    const rawToken: unknown =
-        header === undefined
-            ? socket.handshake.auth.token
-            : /^Bearer ([^\s]+)$/i.exec(header)?.[1];
-    return typeof rawToken === 'string' &&
-        rawToken.length > 0 &&
-        rawToken.length <= 4096
-        ? rawToken
-        : null;
 }
 
 // Core quyết định phòng từ membership, kiểm tra lại phiên và quyền trước mỗi lần phát.
@@ -107,7 +93,7 @@ export class CoSignRealtimeGateway
 
     // Xác thực JWT trước khi tra family. Vai trò client gửi kèm không dùng để cấp quyền.
     private async authorize(socket: FamilySocket): Promise<Error | undefined> {
-        const token = handshakeToken(socket);
+        const token = readRealtimeHandshakeToken(socket.handshake);
         const identity = token && (await this.auth.verifyRealtime(token));
         if (!identity) return connectError('UNAUTHORIZED');
 

@@ -20,6 +20,27 @@ export type CallAlert = {
     createdAt: Date;
 };
 
+export type CallActor = {
+    familyId: string;
+    userId: string;
+    membershipId: string;
+};
+
+export type CreateCallAlertInput = Pick<
+    CallAlert,
+    | 'familyId'
+    | 'sourceUserId'
+    | 'sourceMembershipId'
+    | 'sessionId'
+    | 'riskScore'
+    | 'stage'
+>;
+
+export type CallAlertPage = {
+    items: CallAlert[];
+    nextCursor: string | null;
+};
+
 export type AppendedCallChunk = {
     session: CallSession;
     historyBeforeChunk: string[];
