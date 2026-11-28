@@ -63,5 +63,6 @@ export const postgresDataSourceOptions: Extract<
         CreateUserProfileExtrasTable1795800000000,
     ],
     synchronize: process.env.TYPEORM_SYNCHRONIZE === 'true',
-    migrationsRun: false,
+    // Tự động chạy các migration mới khi ứng dụng khởi động (giống Flyway); có thể tắt qua TYPEORM_MIGRATIONS_RUN=false.
+    migrationsRun: process.env.TYPEORM_MIGRATIONS_RUN !== 'false',
 };
