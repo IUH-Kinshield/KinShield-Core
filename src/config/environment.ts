@@ -23,7 +23,6 @@ export function validateCoreEnvironment(
         SMTP_PASSWORD: environment.SMTP_PASSWORD ?? '',
         SMTP_FROM:
             environment.SMTP_FROM ?? 'KinShield <no-reply@kinshield.click>',
-        AI_SERVICE_URL: environment.AI_SERVICE_URL ?? 'http://localhost:8000',
         AI_SERVICE_TIMEOUT_MS: environment.AI_SERVICE_TIMEOUT_MS ?? '15000',
     };
 
@@ -123,15 +122,6 @@ export function validateCoreEnvironment(
     );
     if (typeof config.API_URL === 'string' && config.API_URL.trim() !== '') {
         validateUrl('API_URL', config.API_URL, ['http:', 'https:']);
-    }
-    if (
-        typeof config.AI_SERVICE_URL === 'string' &&
-        config.AI_SERVICE_URL.trim() !== ''
-    ) {
-        validateUrl('AI_SERVICE_URL', config.AI_SERVICE_URL, [
-            'http:',
-            'https:',
-        ]);
     }
     const aiTimeoutMs = Number(config.AI_SERVICE_TIMEOUT_MS);
     if (
