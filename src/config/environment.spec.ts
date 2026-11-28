@@ -42,24 +42,24 @@ describe('validateCoreEnvironment', () => {
         ).toThrow('AI_SERVICE_URL must use one of: http:, https:');
     });
 
-    it('requires HTTPS for the production AI service URL', () => {
-        expect(() =>
-            validateCoreEnvironment({
-                ...validEnvironment,
-                NODE_ENV: 'production',
-                TYPEORM_SYNCHRONIZE: 'false',
-                CORS_ORIGIN: 'https://kinshield.click',
-                AUTH_JWT_ISSUER: 'https://api-core.kinshield.click',
-                AUTH_EMAIL_VERIFICATION_URL: 'https://kinshield.click/verify-email',
-                AUTH_PASSWORD_RESET_URL: 'https://kinshield.click/reset-password',
-                API_URL: 'https://api-core.kinshield.click/api',
-                AI_SERVICE_URL: 'http://api-ai.kinshield.click',
-                SMTP_HOST: 'smtp.gmail.com',
-                SMTP_PORT: '587',
-                SMTP_USER: 'mailer@gmail.com',
-                SMTP_PASSWORD: 'gmail-app-password',
-            }),
-        ).toThrow('AI_SERVICE_URL must use HTTPS in production');
+    it('accepts both HTTP and HTTPS for the production AI service URL', () => {
+        const result = validateCoreEnvironment({
+            ...validEnvironment,
+            NODE_ENV: 'production',
+            TYPEORM_SYNCHRONIZE: 'false',
+            CORS_ORIGIN: 'https://kinshield.click',
+            AUTH_JWT_ISSUER: 'https://api-core.kinshield.click',
+            AUTH_EMAIL_VERIFICATION_URL: 'https://kinshield.click/verify-email',
+            AUTH_PASSWORD_RESET_URL: 'https://kinshield.click/reset-password',
+            API_URL: 'https://api-core.kinshield.click/api',
+            AI_SERVICE_URL: 'http://kinshield-ai:8000',
+            SMTP_HOST: 'smtp.gmail.com',
+            SMTP_PORT: '587',
+            SMTP_USER: 'mailer@gmail.com',
+            SMTP_PASSWORD: 'gmail-app-password',
+        });
+
+        expect(result.AI_SERVICE_URL).toBe('http://kinshield-ai:8000');
     });
 
     it('should accept complete local configuration and preserve the selected port', () => {

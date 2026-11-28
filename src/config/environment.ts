@@ -187,7 +187,6 @@ export function validateCoreEnvironment(
         }
 
         const publicUrls = [
-            'AI_SERVICE_URL',
             'AUTH_JWT_ISSUER',
             'AUTH_EMAIL_VERIFICATION_URL',
             'AUTH_PASSWORD_RESET_URL',
