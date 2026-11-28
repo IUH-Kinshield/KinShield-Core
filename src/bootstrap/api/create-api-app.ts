@@ -4,6 +4,7 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
+import express from 'express';
 import { AUTH_REFRESH_COOKIE_NAME } from '@/modules/auth/presentation/constants/auth-cookie.constants.js';
 import { AppModule } from '@/bootstrap/api/app.module.js';
 import { ApiSocketIoAdapter } from '@/bootstrap/api/socket-io.adapter.js';
@@ -29,6 +30,7 @@ export function configureApiApp(app: INestApplication): void {
         credentials: true,
     });
     app.useWebSocketAdapter(new ApiSocketIoAdapter(app, corsOrigins));
+    app.use(express.json({ limit: '2mb' }));
     app.use(cookieParser());
     app.enableShutdownHooks();
     app.setGlobalPrefix('api');

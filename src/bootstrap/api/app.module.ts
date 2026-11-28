@@ -8,6 +8,7 @@ import { AuthModule } from '@/modules/auth/auth.module.js';
 import { CoSignModule } from '@/modules/co-sign/co-sign.module.js';
 import { FamilyModule } from '@/modules/family/family.module.js';
 import { HealthModule } from '@/modules/health/health.module.js';
+import { ProfileModule } from '@/modules/profile/profile.module.js';
 
 // Lắp ghép cấu hình, PostgreSQL, auth và health theo cờ schema của từng môi trường.
 @Module({
@@ -26,6 +27,7 @@ import { HealthModule } from '@/modules/health/health.module.js';
         AuthModule,
         FamilyModule,
         CoSignModule,
+        ProfileModule,
         HealthModule,
     ],
 })
