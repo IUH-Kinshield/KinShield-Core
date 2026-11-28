@@ -8,6 +8,7 @@ import { AuthModule } from '@/modules/auth/auth.module.js';
 import { CoSignModule } from '@/modules/co-sign/co-sign.module.js';
 import { FamilyModule } from '@/modules/family/family.module.js';
 import { HealthModule } from '@/modules/health/health.module.js';
+import { ProfileModule } from '@/modules/profile/profile.module.js';
 import { XRayModule } from '@/modules/xray/xray.module.js';
 
 // Lắp ghép cấu hình, PostgreSQL, auth và health theo cờ schema của từng môi trường.
@@ -19,14 +20,15 @@ import { XRayModule } from '@/modules/xray/xray.module.js';
         }),
         TypeOrmModule.forRoot({
             ...postgresDataSourceOptions,
-            // Đồng bộ schema và chạy migration loại trừ nhau; production luôn áp migration tường minh.
+            // Đồng bộ schema và chạy migration loại trừ nhau; bật tự chạy migration khi khởi động (trừ khi TYPEORM_MIGRATIONS_RUN=false).
             migrationsRun:
                 !postgresDataSourceOptions.synchronize &&
-                (process.env.NODE_ENV ?? 'development') === 'development',
+                Boolean(postgresDataSourceOptions.migrationsRun),
         }),
         AuthModule,
         FamilyModule,
         CoSignModule,
+        ProfileModule,
         XRayModule,
         HealthModule,
     ],
