@@ -11,11 +11,13 @@ import { CallAlertEntity } from '@/database/entities/call-protection/call-alert.
 import { FamilyEntity } from '@/database/entities/family/family.entity.js';
 import { FamilyMembershipEntity } from '@/database/entities/family/family-membership.entity.js';
 import { FamilyInvitationEntity } from '@/database/entities/family/family-invitation.entity.js';
+import { UserProfileExtrasEntity } from '@/database/entities/profile/user-profile-extras.entity.js';
 import { CreateAuthenticationTables1795478400000 } from '@/database/migrations/1795478400000-CreateAuthenticationTables.js';
 import { UseOpaqueAuthenticationIdentifiers1795478500000 } from '@/database/migrations/1795478500000-UseOpaqueAuthenticationIdentifiers.js';
 import { CreateFamilyPairingTables1795651200000 } from '@/database/migrations/1795651200000-CreateFamilyPairingTables.js';
 import { CreateCoSignTables1795651300000 } from '@/database/migrations/1795651300000-CreateCoSignTables.js';
 import { CreateCallAlertTables1795737600000 } from '@/database/migrations/1795737600000-CreateCallAlertTables.js';
+import { CreateUserProfileExtrasTable1795800000000 } from '@/database/migrations/1795800000000-CreateUserProfileExtrasTable.js';
 
 // Giữ mức xác minh TLS hiện tại của pg nhưng tránh các alias sẽ đổi nghĩa ở phiên bản major tới.
 function normalizePostgresSslMode(
@@ -54,6 +56,7 @@ export const postgresDataSourceOptions: Extract<
         CoSignRequestEntity,
         CoSignAuditEventEntity,
         CallAlertEntity,
+        UserProfileExtrasEntity,
     ],
     migrations: [
         CreateAuthenticationTables1795478400000,
@@ -61,7 +64,9 @@ export const postgresDataSourceOptions: Extract<
         CreateFamilyPairingTables1795651200000,
         CreateCoSignTables1795651300000,
         CreateCallAlertTables1795737600000,
+        CreateUserProfileExtrasTable1795800000000,
     ],
     synchronize: process.env.TYPEORM_SYNCHRONIZE === 'true',
-    migrationsRun: false,
+    // Tự động chạy các migration mới khi ứng dụng khởi động (giống Flyway); có thể tắt qua TYPEORM_MIGRATIONS_RUN=false.
+    migrationsRun: process.env.TYPEORM_MIGRATIONS_RUN !== 'false',
 };
