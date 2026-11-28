@@ -30,7 +30,7 @@ export function configureApiApp(app: INestApplication): void {
         credentials: true,
     });
     app.useWebSocketAdapter(new ApiSocketIoAdapter(app, corsOrigins));
-    app.use(express.json({ limit: '2mb' }));
+    app.use(express.json({ limit: '6mb' }));
     app.use(cookieParser());
     app.enableShutdownHooks();
     app.setGlobalPrefix('api');
