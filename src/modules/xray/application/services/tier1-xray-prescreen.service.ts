@@ -235,29 +235,40 @@ export class Tier1XRayPrescreenService {
         };
     }
 
-    buildFallbackVerdict(tier1: XRayTier1SignalsDto): XRayAnalysisResponseDto {
-        const riskScore = tier1.riskScore;
+    buildFallbackVerdict(
+        tier1: XRayTier1SignalsDto,
+        options?: { hasImage?: boolean; hasTextOrUrl?: boolean },
+    ): XRayAnalysisResponseDto {
+        const unanalyzedImageOnly =
+            Boolean(options?.hasImage) && !options?.hasTextOrUrl && tier1.riskScore < 50;
+        const riskScore = unanalyzedImageOnly ? 55 : tier1.riskScore;
         const level = scoreToLevel(riskScore);
         const isHigh = riskScore >= 75;
         const isWarn = riskScore >= 50 && riskScore < 75;
 
-        const scamCategory = isHigh
-            ? 'Nghi vấn lừa đảo công nghệ cao'
-            : isWarn
-              ? 'Cần kiểm tra kỹ trước khi giao dịch'
-              : 'Chưa phát hiện rủi ro rõ rệt';
+        const scamCategory = unanalyzedImageOnly
+            ? 'Ảnh chưa được AI phân tích — cần xác minh'
+            : isHigh
+              ? 'Nghi vấn lừa đảo công nghệ cao'
+              : isWarn
+                ? 'Cần kiểm tra kỹ trước khi giao dịch'
+                : 'Chưa phát hiện rủi ro rõ rệt';
 
-        const verdict = isHigh
-            ? 'Phát hiện dấu hiệu lừa đảo mức cao — tuyệt đối dừng giao dịch'
-            : isWarn
-              ? 'Nội dung có điểm bất thường — cô chú khoan vội chuyển tiền'
-              : 'Chưa phát hiện dấu hiệu lừa đảo rõ rệt ở tầng lọc nhanh';
+        const verdict = unanalyzedImageOnly
+            ? 'Hiện chưa kết nối được AI soi ảnh — cô chú không nên tin tưởng ngay ảnh này'
+            : isHigh
+              ? 'Phát hiện dấu hiệu lừa đảo mức cao — tuyệt đối dừng giao dịch'
+              : isWarn
+                ? 'Nội dung có điểm bất thường — cô chú khoan vội chuyển tiền'
+                : 'Chưa phát hiện dấu hiệu lừa đảo rõ rệt ở tầng lọc nhanh';
 
-        const elderlyVoiceScript = isHigh
-            ? 'Cô chú dừng lại nhé, tin nhắn hoặc đường dẫn này có dấu hiệu lừa đảo rất rõ. Tuyệt đối không bấm link lạ, không cài tệp .apk và không đọc 6 số OTP cho bất kỳ ai.'
-            : isWarn
-              ? 'Cô chú khoan vội chuyển tiền nhé, hãy gọi trực tiếp cho người thân hoặc kiểm tra lại đúng tên người nhận trước khi xác nhận.'
-              : 'Hiện chưa thấy dấu hiệu lừa đảo rõ rệt. Tuy vậy cô chú vẫn luôn giữ kín mã OTP và mật khẩu ví nhé.';
+        const elderlyVoiceScript = unanalyzedImageOnly
+            ? 'Hiện máy chủ AI soi ảnh đang tạm bận nên chưa đọc được nội dung bên trong ảnh chụp này. Cô chú khoan vội chuyển tiền hay bấm đường dẫn trong ảnh, hãy gọi con kiểm tra cùng nhé.'
+            : isHigh
+              ? 'Cô chú dừng lại nhé, tin nhắn hoặc đường dẫn này có dấu hiệu lừa đảo rất rõ. Tuyệt đối không bấm link lạ, không cài tệp .apk và không đọc 6 số OTP cho bất kỳ ai.'
+              : isWarn
+                ? 'Cô chú khoan vội chuyển tiền nhé, hãy gọi trực tiếp cho người thân hoặc kiểm tra lại đúng tên người nhận trước khi xác nhận.'
+                : 'Hiện chưa thấy dấu hiệu lừa đảo rõ rệt. Tuy vậy cô chú vẫn luôn giữ kín mã OTP và mật khẩu ví nhé.';
 
         const recommendedActions = isHigh
             ? [

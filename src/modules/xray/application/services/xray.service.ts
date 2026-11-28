@@ -43,6 +43,9 @@ export class XRayService {
             return aiResult;
         }
 
-        return this.prescreen.buildFallbackVerdict(tier1Signals);
+        return this.prescreen.buildFallbackVerdict(tier1Signals, {
+            hasImage: Boolean(imageBase64),
+            hasTextOrUrl: Boolean(text || url || vietQrPayload),
+        });
     }
 }
