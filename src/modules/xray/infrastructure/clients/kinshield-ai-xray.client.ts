@@ -42,7 +42,10 @@ export class KinShieldAiXRayClient {
     ): Promise<XRayAnalysisResponseDto | null> {
         const baseUrl = (
             this.config.get<string>('AI_SERVICE_URL') ?? 'http://localhost:8000'
-        ).replace(/\/+$/, '');
+        )
+            .trim()
+            .replace(/\/+$/, '')
+            .replace(/\/(ai|api)$/i, '');
         const timeoutMs = Number(
             this.config.get<string>('AI_SERVICE_TIMEOUT_MS') ?? '15000',
         );
