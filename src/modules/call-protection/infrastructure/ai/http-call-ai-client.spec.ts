@@ -63,6 +63,38 @@ describe('HttpCallAiClient', () => {
         );
     });
 
+    it('maps voice_warning_script returned by KinShield-AI', async () => {
+        fetchMock.mockResolvedValue(
+            new Response(
+                JSON.stringify({
+                    risk_score: 94,
+                    level: 'LOCKDOWN',
+                    kill_chain_stage: 4,
+                    counter_question: 'Cho tôi xin số hiệu công an?',
+                    voice_warning_script: 'Cô chú dừng lại ngay nhé.',
+                }),
+                {
+                    status: 200,
+                    headers: { 'content-type': 'application/json' },
+                },
+            ),
+        );
+
+        await expect(
+            client.analyze({
+                sessionId: 'session-id',
+                transcriptChunk: 'redacted text',
+                history: [],
+            }),
+        ).resolves.toEqual({
+            riskScore: 94,
+            level: 'LOCKDOWN',
+            stage: 4,
+            counterQuestion: 'Cho tôi xin số hiệu công an?',
+            voiceWarning: 'Cô chú dừng lại ngay nhé.',
+        });
+    });
+
     it.each([
         ['risk score', { risk_score: 101 }],
         ['analysis level', { level: 'UNKNOWN' }],

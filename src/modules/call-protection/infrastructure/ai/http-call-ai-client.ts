@@ -14,7 +14,11 @@ export class HttpCallAiClient implements CallAiClient {
     private readonly baseUrl: string;
 
     constructor(configService: ConfigService) {
-        this.baseUrl = configService.getOrThrow<string>('AI_SERVICE_URL');
+        this.baseUrl = configService
+            .getOrThrow<string>('AI_SERVICE_URL')
+            .trim()
+            .replace(/\/+$/, '')
+            .replace(/\/(ai|api)$/i, '');
     }
 
     async analyze(input: {
@@ -46,7 +50,10 @@ export class HttpCallAiClient implements CallAiClient {
                     level: payload.level,
                     stage: payload.kill_chain_stage,
                     counterQuestion: payload.counter_question,
-                    voiceWarning: payload.voice_warning,
+                    voiceWarning:
+                        payload.voice_warning_script ??
+                        payload.voice_warning ??
+                        null,
                 };
             },
         );
@@ -114,7 +121,8 @@ function isValidAnalysis(value: unknown): value is {
     level: CallAnalysis['level'];
     kill_chain_stage: CallAnalysis['stage'];
     counter_question: string | null;
-    voice_warning: string | null;
+    voice_warning?: string | null;
+    voice_warning_script?: string | null;
 } {
     if (typeof value !== 'object' || value === null || Array.isArray(value)) {
         return false;
@@ -123,6 +131,17 @@ function isValidAnalysis(value: unknown): value is {
     const payload = value as Record<string, unknown>;
     const riskScore = payload.risk_score;
     const stage = payload.kill_chain_stage;
+    const hasVoiceWarning = 'voice_warning' in payload;
+    const hasVoiceWarningScript = 'voice_warning_script' in payload;
+    const validVoiceWarning =
+        !hasVoiceWarning ||
+        typeof payload.voice_warning === 'string' ||
+        payload.voice_warning === null;
+    const validVoiceWarningScript =
+        !hasVoiceWarningScript ||
+        typeof payload.voice_warning_script === 'string' ||
+        payload.voice_warning_script === null;
+
     return (
         typeof riskScore === 'number' &&
         Number.isInteger(riskScore) &&
@@ -136,7 +155,8 @@ function isValidAnalysis(value: unknown): value is {
         stage <= 4 &&
         (typeof payload.counter_question === 'string' ||
             payload.counter_question === null) &&
-        (typeof payload.voice_warning === 'string' ||
-            payload.voice_warning === null)
+        (hasVoiceWarning || hasVoiceWarningScript) &&
+        validVoiceWarning &&
+        validVoiceWarningScript
     );
 }
