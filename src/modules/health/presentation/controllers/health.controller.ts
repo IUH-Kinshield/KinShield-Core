@@ -11,7 +11,7 @@ export class HealthController {
     @SkipThrottle()
     @ApiOperation({ summary: 'Kiểm tra ứng dụng đang hoạt động' })
     @ApiOkResponse({ description: 'Tiến trình API đang hoạt động.' })
-    // Trả metadata nhẹ để monitor xác nhận process còn nhận request và biết thời gian chạy.
+    // Trả metadata nhẹ để monitor & Dokploy auto-deploy xác nhận process đang chạy.
     getHealth() {
         return {
             status: 'ok',
