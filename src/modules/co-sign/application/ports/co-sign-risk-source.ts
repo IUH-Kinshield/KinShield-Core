@@ -1,5 +1,6 @@
 // Nguồn nội bộ chỉ đọc đánh giá đã hoàn tất và đã gắn với ngữ cảnh do Core xác minh.
 export const CO_SIGN_RISK_SOURCE = Symbol('CO_SIGN_RISK_SOURCE');
+export const CO_SIGN_RISK_RECORDER = Symbol('CO_SIGN_RISK_RECORDER');
 
 // Danh mục nhận từ nguồn nội bộ. API chỉ công bố lý do Co-Sign HIGH_RISK.
 export const CO_SIGN_RISK_REASON_BY_SOURCE = {
@@ -8,6 +9,19 @@ export const CO_SIGN_RISK_REASON_BY_SOURCE = {
 } as const;
 
 type RiskSource = keyof typeof CO_SIGN_RISK_REASON_BY_SOURCE;
+
+export type CoSignRiskSignal = {
+    source: RiskSource;
+    ownerUserId: string;
+    score: number;
+    familyId?: string;
+    recipientRef?: string;
+};
+
+// Chỉ producer nội bộ được phát mã từ kết quả Core đã nhận. Lỗi nguồn trả null để luồng gốc tiếp tục.
+export type CoSignRiskRecorder = {
+    record(signal: CoSignRiskSignal): Promise<string | null>;
+};
 
 export type CoSignRiskReference = {
     assessmentId: string;
@@ -26,7 +40,7 @@ export type CoSignRiskAssessment = Omit<CoSignRiskReference, 'recipientRef'> & {
     recipientRef?: string;
 };
 
-// Adapter phải tôn trọng tín hiệu hủy và chỉ lấy kết quả sẵn có trong đúng phạm vi tra cứu.
+// Adapter chỉ trả đánh giá trong đúng phạm vi và bỏ kết quả nếu tra cứu đã bị hủy.
 export type CoSignRiskSource = {
     find(
         reference: Readonly<CoSignRiskReference>,
