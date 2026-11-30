@@ -9,12 +9,16 @@ import type { KinShieldAiXRayClient } from '@/modules/xray/infrastructure/client
 
 describe('XRayService & Tier1XRayPrescreenService', () => {
     const prescreen = new Tier1XRayPrescreenService();
+    const ownerUserId = 'owner-user';
+    const noRisk = { record: vi.fn().mockResolvedValue(null) };
 
     it('rejects requests when all X-Ray inputs are empty', async () => {
-        const aiClient = { analyze: vi.fn() } as unknown as KinShieldAiXRayClient;
-        const service = new XRayService(prescreen, aiClient);
+        const aiClient = {
+            analyze: vi.fn(),
+        } as unknown as KinShieldAiXRayClient;
+        const service = new XRayService(prescreen, aiClient, noRisk);
 
-        await expect(service.analyze({})).rejects.toBeInstanceOf(
+        await expect(service.analyze({}, ownerUserId)).rejects.toBeInstanceOf(
             BadRequestException,
         );
     });
@@ -22,7 +26,7 @@ describe('XRayService & Tier1XRayPrescreenService', () => {
     it('decodes EMVCo VietQR payload and verifies CRC-16', () => {
         // Payload chuẩn Vietcombank (970436), STK 0123456789, 5.000.000₫, CRC hợp lệ
         const validQr =
-            '00020101021238540010A00000072701240006970436011001234567890208QRIBFTTA5303704540750000005802VN62150811COC PHONG 163043188';
+            '00020101021238540010A00000072701240006970436011001234567890208QRIBFTTA5303704540750000005802VN62150811COC PHONG 16304B7E0';
         const decoded = parseVietQrPayload(validQr);
 
         expect(decoded).not.toBeNull();
@@ -31,6 +35,7 @@ describe('XRayService & Tier1XRayPrescreenService', () => {
         expect(decoded?.accountNumber).toBe('0123456789');
         expect(decoded?.amountVnd).toBe(5000000);
         expect(decoded?.purpose).toBe('COC PHONG 1');
+        expect(decoded?.crcValid).toBe(true);
     });
 
     it('forwards Tier-1 signals to KinShield-AI and returns its verdict', async () => {
@@ -51,14 +56,24 @@ describe('XRayService & Tier1XRayPrescreenService', () => {
         const aiClient = {
             analyze: analyzeMock,
         } as unknown as KinShieldAiXRayClient;
-        const service = new XRayService(prescreen, aiClient);
+        const record = vi.fn().mockResolvedValue('assessment-id');
+        const service = new XRayService(prescreen, aiClient, { record });
 
-        const result = await service.analyze({
-            text: 'Cài ngay tệp VNeID-update.apk để đồng bộ hồ sơ',
-            url: 'https://dichvucong-vneid.top/VNeID-update.apk',
-        });
+        const result = await service.analyze(
+            {
+                text: 'Cài ngay tệp VNeID-update.apk để đồng bộ hồ sơ',
+                url: 'https://dichvucong-vneid.top/VNeID-update.apk',
+            },
+            ownerUserId,
+        );
 
         expect(analyzeMock).toHaveBeenCalledTimes(1);
+        expect(record).toHaveBeenCalledWith({
+            source: 'XRAY',
+            ownerUserId,
+            score: 95,
+        });
+        expect(result.riskAssessmentId).toBe('assessment-id');
         expect(result.riskScore).toBe(95);
         expect(result.level).toBe('LOCKDOWN');
     });
@@ -67,11 +82,14 @@ describe('XRayService & Tier1XRayPrescreenService', () => {
         const aiClient = {
             analyze: vi.fn().mockResolvedValue(null),
         } as unknown as KinShieldAiXRayClient;
-        const service = new XRayService(prescreen, aiClient);
+        const service = new XRayService(prescreen, aiClient, noRisk);
 
-        const result = await service.analyze({
-            text: 'Bác đọc ngay 6 số OTP để hoàn tiền MoMo, tuyệt đối không được kể với con cái',
-        });
+        const result = await service.analyze(
+            {
+                text: 'Bác đọc ngay 6 số OTP để hoàn tiền MoMo, tuyệt đối không được kể với con cái',
+            },
+            ownerUserId,
+        );
 
         expect(result.engine).toBe('core-tier1-fallback');
         expect(result.riskScore).toBeGreaterThanOrEqual(85);

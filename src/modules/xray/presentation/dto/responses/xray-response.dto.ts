@@ -13,7 +13,9 @@ export class XRayAgentFindingDto {
     @ApiProperty({ example: 92 })
     score!: number;
 
-    @ApiProperty({ example: 'Phát hiện yêu cầu mã OTP hoặc tệp .apk ngoài kho.' })
+    @ApiProperty({
+        example: 'Phát hiện yêu cầu mã OTP hoặc tệp .apk ngoài kho.',
+    })
     detail!: string;
 }
 
@@ -64,11 +66,14 @@ export class XRayAnalysisResponseDto {
     @ApiProperty({ example: 'Giả mạo Công an / Dịch vụ công VNeID' })
     scamCategory!: string;
 
-    @ApiProperty({ example: 'Phát hiện nguy cơ cao: Giả mạo Công an / Dịch vụ công VNeID' })
+    @ApiProperty({
+        example: 'Phát hiện nguy cơ cao: Giả mạo Công an / Dịch vụ công VNeID',
+    })
     verdict!: string;
 
     @ApiProperty({
-        example: 'Cô chú dừng lại nhé, tuyệt đối không bấm link lạ và không đọc 6 số OTP.',
+        example:
+            'Cô chú dừng lại nhé, tuyệt đối không bấm link lạ và không đọc 6 số OTP.',
     })
     elderlyVoiceScript!: string;
 
@@ -92,4 +97,18 @@ export class XRayAnalysisResponseDto {
 
     @ApiProperty({ example: '2026-11-28T02:40:00.000Z' })
     analyzedAt!: string;
+
+    @ApiPropertyOptional({
+        format: 'uuid',
+        description:
+            'Mã đánh giá ngắn hạn cho giao dịch Co-Sign của chính người phân tích.',
+    })
+    riskAssessmentId?: string;
+
+    @ApiPropertyOptional({
+        format: 'uuid',
+        description:
+            'Tham chiếu người nhận mô phỏng đi cùng mã đánh giá khi Core đọc được VietQR hợp lệ.',
+    })
+    riskRecipientRef?: string;
 }

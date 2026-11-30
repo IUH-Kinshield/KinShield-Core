@@ -7,6 +7,7 @@ import {
     HttpStatus,
     Post,
 } from '@nestjs/common';
+import { CurrentUser } from '@nestjs/authentication';
 import {
     ApiBadRequestResponse,
     ApiBearerAuth,
@@ -15,6 +16,7 @@ import {
     ApiTags,
     ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import type { AuthUser } from '@/modules/auth/application/types/auth-user.type.js';
 import { XRayService } from '@/modules/xray/application/services/xray.service.js';
 import { AnalyzeXRayDto } from '@/modules/xray/presentation/dto/requests/analyze-xray.dto.js';
 import { XRayAnalysisResponseDto } from '@/modules/xray/presentation/dto/responses/xray-response.dto.js';
@@ -29,14 +31,19 @@ import { XRayAnalysisResponseDto } from '@/modules/xray/presentation/dto/respons
 export class XRayController {
     constructor(private readonly xray: XRayService) {}
 
+    // JWT quyết định chủ sở hữu mã cảnh báo, dữ liệu request chỉ chứa vật chứng cần soi.
     @Post('analyze')
     @HttpCode(HttpStatus.OK)
     @Header('Cache-Control', 'no-store')
     @ApiOperation({
-        summary: 'Phân tích Lớp 1 X-Ray cho tin nhắn, link, mã VietQR hoặc ảnh biên lai',
+        summary:
+            'Phân tích Lớp 1 X-Ray cho tin nhắn, link, mã VietQR hoặc ảnh biên lai',
     })
     @ApiOkResponse({ type: XRayAnalysisResponseDto })
-    analyze(@Body() body: AnalyzeXRayDto): Promise<XRayAnalysisResponseDto> {
-        return this.xray.analyze(body);
+    analyze(
+        @CurrentUser() user: AuthUser,
+        @Body() body: AnalyzeXRayDto,
+    ): Promise<XRayAnalysisResponseDto> {
+        return this.xray.analyze(body, user.id);
     }
 }
