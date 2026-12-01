@@ -1,3 +1,4 @@
+// Hợp đồng socket phiên nghe của Cha/Mẹ và cảnh báo SOS riêng gửi Người bảo vệ.
 import { isUUID } from 'class-validator';
 import type { CallAnalysis } from '@/modules/call-protection/application/ports/call-ai-client.js';
 
@@ -38,6 +39,7 @@ export type CallAnalysisEvent = Pick<
     audio: Uint8Array | null;
     audioStatus: 'not_requested' | 'available' | 'unavailable';
     alertStatus: 'not_requested' | 'confirmed' | 'unconfirmed';
+    riskAssessmentId?: string;
 };
 
 export type CallAlertCreatedEvent = {

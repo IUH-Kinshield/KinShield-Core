@@ -1,3 +1,4 @@
+// Kiểm tra phân tích cuộc gọi, SOS và phạm vi phát mã Co-Sign.
 import { CallAiUnavailableError } from '@/modules/call-protection/application/errors/call-ai-unavailable.error.js';
 import {
     CallAlertPersistenceError,
@@ -9,7 +10,8 @@ import type { CallAiClient } from '@/modules/call-protection/application/ports/c
 import type { CallAlertOperations } from '@/modules/call-protection/application/ports/call-alert-operations.js';
 import type { CallProtectionRepository } from '@/modules/call-protection/application/ports/call-protection.repository.js';
 import type { CallSessionStore } from '@/modules/call-protection/application/ports/call-session-store.js';
-import { CallProtectionService } from './call-protection.service.js';
+import { CallProtectionService } from '@/modules/call-protection/application/services/call-protection.service.js';
+import type { CoSignRiskRecorder } from '@/modules/co-sign/application/ports/co-sign-risk-source.js';
 
 const actor = {
     familyId: 'family-id',
@@ -55,6 +57,7 @@ describe('CallProtectionService', () => {
         createForSession: ReturnType<typeof vi.fn>;
         listForGuardian: ReturnType<typeof vi.fn>;
     };
+    const mockRisks = { record: vi.fn<CoSignRiskRecorder['record']>() };
     let service: CallProtectionService;
 
     beforeEach(() => {
@@ -95,11 +98,13 @@ describe('CallProtectionService', () => {
             }),
             listForGuardian: vi.fn(),
         };
+        mockRisks.record.mockReset().mockResolvedValue(session.id);
         service = new CallProtectionService(
             sessions as unknown as CallSessionStore,
             ai as unknown as CallAiClient,
             repository as unknown as CallProtectionRepository,
             alerts as unknown as CallAlertOperations,
+            mockRisks,
         );
     });
 
@@ -218,29 +223,94 @@ describe('CallProtectionService', () => {
         });
     });
 
-    it('requests one durable alert when an AI analysis reaches 90+', async () => {
+    // Ngay dưới ngưỡng, Cha/Mẹ vẫn nhận cảnh báo giọng nói và phiên chưa mở đường sang Co-Sign.
+    it('does not issue a Co-Sign reference or SOS at 89 points', async () => {
         ai.analyze.mockResolvedValue({
             ...safeAnalysis,
-            riskScore: 92,
+            riskScore: 89,
+            level: 'BLOCK',
+            voiceWarning: 'Stop the transfer.',
+        });
+
+        const result = await service.processChunk(
+            actor,
+            session.id,
+            1,
+            'Transfer now',
+        );
+
+        expect(result).toMatchObject({
+            status: 'analyzed',
+            alertStatus: 'not_requested',
+            audioStatus: 'available',
+        });
+        expect(result).not.toHaveProperty('riskAssessmentId');
+        expect(alerts.createForSession).not.toHaveBeenCalled();
+        expect(mockRisks.record).not.toHaveBeenCalled();
+    });
+
+    // Ngay tại ngưỡng, SOS được lưu và mã chỉ có metadata từ phiên đã xác thực.
+    it('issues a scoped Co-Sign reference and confirms the SOS at 90 points', async () => {
+        ai.analyze.mockResolvedValue({
+            ...safeAnalysis,
+            riskScore: 90,
             level: 'LOCKDOWN',
             stage: 4,
             voiceWarning: 'Stop the transfer.',
         });
 
-        await expect(
-            service.processChunk(actor, session.id, 1, 'Transfer now'),
-        ).resolves.toMatchObject({
+        const result = await service.processChunk(
+            actor,
+            session.id,
+            1,
+            'Transfer now',
+        );
+
+        expect(result).toMatchObject({
             status: 'analyzed',
             alertStatus: 'confirmed',
+            audioStatus: 'available',
         });
+        expect(result).toHaveProperty('riskAssessmentId', session.id);
         expect(alerts.createForSession).toHaveBeenCalledExactlyOnceWith({
             familyId: actor.familyId,
             sourceUserId: actor.userId,
             sourceMembershipId: actor.membershipId,
             sessionId: session.id,
-            riskScore: 92,
+            riskScore: 90,
             stage: 4,
         });
+        expect(mockRisks.record).toHaveBeenCalledExactlyOnceWith({
+            source: 'CALL',
+            ownerUserId: actor.userId,
+            familyId: actor.familyId,
+            sessionId: session.id,
+            sessionExpiresAtMs: session.hardExpiresAtMs,
+            score: 90,
+        });
+    });
+
+    // Khi Redis không cấp mã, thông báo SOS đã lưu và kết quả phân tích vẫn đến Cha/Mẹ.
+    it('keeps the confirmed SOS when the risk recorder cannot issue a reference', async () => {
+        ai.analyze.mockResolvedValue({
+            ...safeAnalysis,
+            riskScore: 94,
+            level: 'LOCKDOWN',
+        });
+        mockRisks.record.mockResolvedValue(null);
+
+        const result = await service.processChunk(
+            actor,
+            session.id,
+            1,
+            'Transfer now',
+        );
+
+        expect(result).toMatchObject({
+            status: 'analyzed',
+            alertStatus: 'confirmed',
+        });
+        expect(result).not.toHaveProperty('riskAssessmentId');
     });
 
     it('reports an unconfirmed SOS when durable persistence fails', async () => {

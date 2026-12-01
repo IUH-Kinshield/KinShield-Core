@@ -1,6 +1,7 @@
 // Nguồn nội bộ chỉ đọc đánh giá đã hoàn tất và đã gắn với ngữ cảnh do Core xác minh.
 export const CO_SIGN_RISK_SOURCE = Symbol('CO_SIGN_RISK_SOURCE');
 export const CO_SIGN_RISK_RECORDER = Symbol('CO_SIGN_RISK_RECORDER');
+export const CO_SIGN_CALL_RISK_SCORE = 90;
 
 // Danh mục nhận từ nguồn nội bộ. API chỉ công bố lý do Co-Sign HIGH_RISK.
 export const CO_SIGN_RISK_REASON_BY_SOURCE = {
@@ -10,13 +11,22 @@ export const CO_SIGN_RISK_REASON_BY_SOURCE = {
 
 type RiskSource = keyof typeof CO_SIGN_RISK_REASON_BY_SOURCE;
 
-export type CoSignRiskSignal = {
-    source: RiskSource;
+type CoSignRiskSignalValue = {
     ownerUserId: string;
     score: number;
-    familyId?: string;
-    recipientRef?: string;
 };
+
+// Tín hiệu cuộc gọi bắt buộc có phiên và gia đình đã xác thực để giới hạn một mã cho mỗi cuộc gọi.
+export type CoSignRiskSignal = CoSignRiskSignalValue &
+    (
+        | { source: 'XRAY'; recipientRef?: string }
+        | {
+              source: 'CALL';
+              familyId: string;
+              sessionId: string;
+              sessionExpiresAtMs: number;
+          }
+    );
 
 // Chỉ producer nội bộ được phát mã từ kết quả Core đã nhận. Lỗi nguồn trả null để luồng gốc tiếp tục.
 export type CoSignRiskRecorder = {
