@@ -1,3 +1,4 @@
+// Điều phối phiên nghe của Cha/Mẹ và phát mã Co-Sign từ kết quả AI đủ ngưỡng.
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { CallAiUnavailableError } from '@/modules/call-protection/application/errors/call-ai-unavailable.error.js';
@@ -31,6 +32,11 @@ import {
     type CallSessionStore,
 } from '@/modules/call-protection/application/ports/call-session-store.js';
 import { redactCallTranscript } from '@/modules/call-protection/application/services/call-transcript-redactor.js';
+import {
+    CO_SIGN_CALL_RISK_SCORE,
+    CO_SIGN_RISK_RECORDER,
+    type CoSignRiskRecorder,
+} from '@/modules/co-sign/application/ports/co-sign-risk-source.js';
 
 const SESSION_TTL_MS = 900_000;
 const MAX_TRANSCRIPT_CHUNK_LENGTH = 2_000;
@@ -51,8 +57,10 @@ export type CallChunkResult =
           audio: Uint8Array | null;
           audioStatus: 'not_requested' | 'available' | 'unavailable';
           alertStatus: 'not_requested' | 'confirmed' | 'unconfirmed';
+          riskAssessmentId?: string;
       };
 
+// Ràng buộc phiên nghe và tín hiệu rủi ro với membership Cha/Mẹ đã xác thực.
 @Injectable()
 export class CallProtectionService {
     private readonly logger = new Logger(CallProtectionService.name);
@@ -66,6 +74,8 @@ export class CallProtectionService {
         private readonly repository: CallProtectionRepository,
         @Inject(CALL_ALERT_OPERATIONS)
         private readonly alerts: CallAlertOperations,
+        @Inject(CO_SIGN_RISK_RECORDER)
+        private readonly risks: CoSignRiskRecorder,
     ) {}
 
     async startSession(
@@ -91,6 +101,8 @@ export class CallProtectionService {
         return { sessionId: session.id, nextSequence: session.nextSequence };
     }
 
+    // Xác thực phiên trước khi phân tích lời thoại đã che dữ liệu nhạy cảm.
+    // SOS và mã Co-Sign dùng chung ngưỡng, nhưng lỗi lưu mã không làm mất cảnh báo cuộc gọi.
     async processChunk(
         actor: CallActor,
         sessionId: string,
@@ -151,7 +163,8 @@ export class CallProtectionService {
         }
 
         let alertStatus: CallChunkResult['alertStatus'] = 'not_requested';
-        if (analysis.riskScore >= 90) {
+        let riskAssessmentId: string | null = null;
+        if (analysis.riskScore >= CO_SIGN_CALL_RISK_SCORE) {
             try {
                 await this.alerts.createForSession({
                     familyId: session.familyId,
@@ -169,6 +182,16 @@ export class CallProtectionService {
                 this.logger.error('call_alert_persistence_failed');
                 alertStatus = 'unconfirmed';
             }
+
+            // Lấy gia đình và chủ tài khoản từ phiên Core đã xác thực, tuyệt đối không đưa lời thoại vào mã.
+            riskAssessmentId = await this.risks.record({
+                source: 'CALL',
+                ownerUserId: session.parentUserId,
+                familyId: session.familyId,
+                sessionId: session.id,
+                sessionExpiresAtMs: session.hardExpiresAtMs,
+                score: analysis.riskScore,
+            });
         }
 
         return {
@@ -181,6 +204,7 @@ export class CallProtectionService {
             audio,
             audioStatus,
             alertStatus,
+            ...(riskAssessmentId ? { riskAssessmentId } : {}),
         };
     }
 

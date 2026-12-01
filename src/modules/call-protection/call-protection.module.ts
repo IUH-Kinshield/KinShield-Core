@@ -1,3 +1,4 @@
+// Ghép dịch vụ cuộc gọi với bộ ghi tín hiệu Co-Sign và các adapter của Lớp 2.
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { CallAlertEntity } from '@/database/entities/call-protection/call-alert.entity.js';
@@ -19,10 +20,12 @@ import { TypeOrmCallProtectionRepository } from '@/modules/call-protection/infra
 import { CallAlertController } from '@/modules/call-protection/presentation/controllers/call-alert.controller.js';
 import { CallAlertExceptionFilter } from '@/modules/call-protection/presentation/filters/call-alert-exception.filter.js';
 import { CallProtectionGateway } from '@/modules/call-protection/presentation/realtime/call-protection.gateway.js';
+import { CoSignModule } from '@/modules/co-sign/co-sign.module.js';
 
 @Module({
     imports: [
         AuthModule,
+        CoSignModule,
         RedisModule,
         TypeOrmModule.forFeature([CallAlertEntity, FamilyMembershipEntity]),
     ],

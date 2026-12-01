@@ -1,3 +1,4 @@
+// Xác thực websocket cuộc gọi và trả mã Co-Sign riêng qua socket Cha/Mẹ.
 import { Inject, Logger } from '@nestjs/common';
 import {
     ConnectedSocket,
@@ -69,7 +70,10 @@ type IncomingEvents = {
     [CALL_STOP]: (payload: unknown) => void;
 };
 type OutgoingEvents = {
-    [CALL_STARTED]: (payload: { sessionId: string; nextSequence: number }) => void;
+    [CALL_STARTED]: (payload: {
+        sessionId: string;
+        nextSequence: number;
+    }) => void;
     [CALL_ANALYSIS]: (payload: CallAnalysisEvent) => void;
     [CALL_ALERT_CREATED]: (payload: CallAlertCreatedEvent) => void;
     [CALL_UNAVAILABLE]: (payload: {
@@ -93,9 +97,7 @@ type NamespaceAttachablePublisher = CallAlertPublisher & {
     attach(namespace: Namespace): void;
 };
 type ConnectErrorCode =
-    | 'UNAUTHORIZED'
-    | 'FAMILY_FORBIDDEN'
-    | 'REALTIME_UNAVAILABLE';
+    'UNAUTHORIZED' | 'FAMILY_FORBIDDEN' | 'REALTIME_UNAVAILABLE';
 
 function connectError(
     code: ConnectErrorCode,
@@ -193,6 +195,7 @@ export class CallProtectionGateway
         }
     }
 
+    // Trả phân tích qua socket của Cha/Mẹ và kiểm lại quyền trước khi trao mã giao dịch.
     @SubscribeMessage(CALL_CHUNK)
     async chunk(
         @ConnectedSocket() socket: CallSocket,
@@ -219,6 +222,9 @@ export class CallProtectionGateway
                 return;
             }
 
+            // Xử lý AI có thể kéo dài đủ để quyền hoặc token bị thu hồi trong lúc chờ.
+            if (result.riskAssessmentId)
+                await this.requireCurrentParent(socket);
             socket.emit(CALL_ANALYSIS, {
                 sessionId,
                 riskScore: result.analysis.riskScore,
@@ -229,6 +235,9 @@ export class CallProtectionGateway
                 audio: result.audio,
                 audioStatus: result.audioStatus,
                 alertStatus: result.alertStatus,
+                ...(result.riskAssessmentId
+                    ? { riskAssessmentId: result.riskAssessmentId }
+                    : {}),
             });
         } catch (error) {
             this.emitOperationError(socket, error, sessionId);
