@@ -13,6 +13,7 @@ import {
     normalizeCoSignRiskScore,
 } from '@/modules/co-sign/application/model/co-sign-rules.js';
 import {
+    CO_SIGN_CALL_RISK_SCORE,
     CO_SIGN_RISK_REASON_BY_SOURCE,
     type CoSignRiskAssessment,
     type CoSignRiskRecorder,
@@ -32,6 +33,10 @@ local risk = cjson.decode(raw)
 if risk.ownerUserId ~= ARGV[1] then return nil end
 if risk.familyId and risk.familyId ~= ARGV[2] then return nil end
 if risk.recipientRef and risk.recipientRef ~= ARGV[4] then return nil end
+if risk.source == 'CALL' then
+    local now = redis.call('TIME')
+    if (tonumber(now[1]) * 1000 + math.floor(tonumber(now[2]) / 1000)) >= risk.validUntilMs then return nil end
+end
 if risk.transactionId then
     if risk.transactionId ~= ARGV[3] then return nil end
     return raw
@@ -44,7 +49,12 @@ if not redis.call('SET', KEYS[1], bound, 'XX', 'KEEPTTL') then return nil end
 return bound
 `;
 
-type StoredRisk = CoSignRiskSignal & {
+type StoredRisk = {
+    source: CoSignRiskSignal['source'];
+    ownerUserId: string;
+    familyId?: string;
+    recipientRef?: string;
+    score: number;
     issuedAtMs: number;
     validUntilMs: number;
 };
@@ -87,30 +97,58 @@ export class RedisCoSignRiskSource
         this.client.disconnect();
     }
 
-    // Chỉ lưu đánh giá có thể ảnh hưởng Co-Sign. Redis lỗi thì producer vẫn trả kết quả phân tích.
+    // X-Ray cấp mã theo lần soi. Cuộc gọi dùng ID phiên để các kết quả lặp cùng tranh một khóa NX.
+    // Giữ bản ghi cuộc gọi đến khi phiên kết thúc để phiên dài không cấp lại mã đã hết hạn.
+    // Thời hạn dùng trong Lớp 3 luôn là 5 phút từ lần ghi đầu tiên, kể cả khi Lua gắn giao dịch.
     async record(signal: CoSignRiskSignal): Promise<string | null> {
         const score = normalizeCoSignRiskScore(signal.score);
-        // Điểm dưới ngưỡng vẫn là kết quả của lớp nguồn, nhưng không cần dùng Redis.
-        if (score === null || score < HIGH_CO_SIGN_RISK_SCORE) return null;
-        const id = randomUUID();
+        const isCall = signal.source === 'CALL';
         const now = Date.now();
+        // Phiên đã hết hạn không được tạo lại mã, kể cả khi phân tích tới muộn.
+        if (
+            score === null ||
+            score <
+                (isCall ? CO_SIGN_CALL_RISK_SCORE : HIGH_CO_SIGN_RISK_SCORE) ||
+            (isCall && signal.sessionExpiresAtMs <= now)
+        )
+            return null;
+        const id = isCall ? signal.sessionId : randomUUID();
+        const key = `${this.prefix}:${id}`;
+        const validUntilMs = now + RISK_SIGNAL_TTL_MS;
+        const retentionMs = isCall
+            ? Math.max(validUntilMs, signal.sessionExpiresAtMs) - now
+            : RISK_SIGNAL_TTL_MS;
         try {
             const saved = await this.client.set(
-                `${this.prefix}:${id}`,
+                key,
                 JSON.stringify({
                     source: signal.source,
                     ownerUserId: signal.ownerUserId,
-                    familyId: signal.familyId?.toLowerCase(),
-                    recipientRef: signal.recipientRef,
+                    familyId: isCall
+                        ? signal.familyId.toLowerCase()
+                        : undefined,
+                    recipientRef: isCall ? undefined : signal.recipientRef,
                     score,
                     issuedAtMs: now,
-                    validUntilMs: now + RISK_SIGNAL_TTL_MS,
+                    validUntilMs,
                 } satisfies StoredRisk),
                 'PX',
-                RISK_SIGNAL_TTL_MS,
+                retentionMs,
                 'NX',
             );
-            return saved === 'OK' ? id : null;
+            if (saved === 'OK') return id;
+            if (!isCall) return null;
+
+            // Trả lại đúng mã đang còn hạn cho cùng nội dung phiên, không kéo dài TTL hoặc thay điểm gốc.
+            const existing = await this.client.get(key);
+            if (!existing) return null;
+            const risk = JSON.parse(existing) as StoredRisk;
+            return risk.source === 'CALL' &&
+                risk.ownerUserId === signal.ownerUserId &&
+                risk.familyId === signal.familyId.toLowerCase() &&
+                Date.now() < risk.validUntilMs
+                ? id
+                : null;
         } catch {
             return null;
         }
